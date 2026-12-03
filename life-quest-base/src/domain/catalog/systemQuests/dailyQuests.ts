@@ -1,0 +1,88 @@
+import type { SystemQuestTemplate } from '@/domain/catalog/systemQuests/types';
+
+/**
+ * Rotation order. Every entry is Easy, so a day's three quests are worth the same
+ * no matter which classes they suggest.
+ */
+export const DAILY_QUESTS: readonly SystemQuestTemplate[] = [
+  {
+    id: 'daily-water',
+    questType: 'daily',
+    category: 'health',
+    difficulty: 'easy',
+    parentTemplateId: null,
+    required: false,
+    nextTemplateId: null,
+    affinity: ['assassin'],
+  },
+  {
+    id: 'daily-read',
+    questType: 'daily',
+    category: 'learning',
+    difficulty: 'easy',
+    parentTemplateId: null,
+    required: false,
+    nextTemplateId: null,
+    affinity: ['mage'],
+  },
+  {
+    id: 'daily-walk',
+    questType: 'daily',
+    category: 'fitness',
+    difficulty: 'easy',
+    parentTemplateId: null,
+    required: false,
+    nextTemplateId: null,
+    affinity: ['warrior'],
+  },
+  {
+    id: 'daily-journal',
+    questType: 'daily',
+    category: 'mindfulness',
+    difficulty: 'easy',
+    parentTemplateId: null,
+    required: false,
+    nextTemplateId: null,
+    affinity: ['ranger'],
+  },
+  {
+    id: 'daily-desk',
+    questType: 'daily',
+    category: 'home',
+    difficulty: 'easy',
+    parentTemplateId: null,
+    required: false,
+    nextTemplateId: null,
+    affinity: ['assassin'],
+  },
+  {
+    id: 'daily-review',
+    questType: 'daily',
+    category: 'learning',
+    difficulty: 'easy',
+    parentTemplateId: null,
+    required: false,
+    nextTemplateId: null,
+    affinity: ['mage'],
+  },
+  {
+    id: 'daily-stretch',
+    questType: 'daily',
+    category: 'fitness',
+    difficulty: 'easy',
+    parentTemplateId: null,
+    required: false,
+    nextTemplateId: null,
+    affinity: ['warrior'],
+  },
+  {
+    id: 'daily-skill',
+    questType: 'daily',
+    category: 'learning',
+    difficulty: 'easy',
+    parentTemplateId: null,
+    required: false,
+    nextTemplateId: null,
+    affinity: ['ranger'],
+  },
+];
