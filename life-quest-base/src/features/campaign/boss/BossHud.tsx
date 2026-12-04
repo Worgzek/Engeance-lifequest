@@ -23,10 +23,8 @@ interface BossHudProps {
   hasBoss: boolean;
   isShielded: boolean;
   enrageState?: 'inactive' | 'active' | 'suppressed';
-  counterUnlocked: boolean;
   cultistAlive: number;
   cultistTotal: number;
-  isDemo?: boolean;
 }
 
 const WEB_PIXEL_STYLE =
@@ -48,10 +46,8 @@ export function BossHud({
   hasBoss,
   isShielded,
   enrageState = 'inactive',
-  counterUnlocked,
   cultistAlive,
   cultistTotal,
-  isDemo = false,
 }: BossHudProps) {
   const ratio = maxHp <= 0 ? 0 : Math.max(0, Math.min(1, hp / maxHp));
   const reducedMotion = useReducedMotion();
@@ -87,58 +83,37 @@ export function BossHud({
     opacity: badgePulse.value,
   }));
 
-  const isEnragedPhase = !isDemo && (phase === 2 || phase === 'transition_p2');
+  const isEnragedPhase = phase === 2 || phase === 'transition_p2';
   const phaseText = !hasBoss
     ? `QUÁI MINI · CÒN ${cultistAlive}/${cultistTotal} TÍN ĐỒ`
-    : !isDemo
-      ? isEnragedPhase
+    : phase === 'transition_p2'
+      ? 'CHUYỂN PHASE 2 · NỔI CUỒNG NỘ...'
+      : isEnragedPhase
         ? enrageState === 'suppressed'
           ? 'PHASE 2 · CUỒNG NỘ ĐÃ BỊ KIỀM CHẾ'
           : 'PHASE 2 · BOSS CUỒNG NỘ'
         : isShielded
           ? 'PHASE 1 · HỘ THUẪN CỔ ĐANG BẬT'
-          : 'PHASE 1 · KHIÊN ĐÃ VỠ'
-      : phase === 3
-        ? 'PHASE 3 · CUỒNG NỘ HỎA NGỤC (ĐÃ VỠ KHIÊN)'
-        : phase === 'transition_p3'
-          ? 'CHUYỂN PHASE 3...'
-          : phase === 2
-            ? 'PHASE 2 · HỘ THUẪN CỔ ĐANG BẬT'
-            : phase === 'transition_p2'
-              ? 'CHUYỂN PHASE 2...'
-              : 'PHASE 1 · BÌNH THƯỜNG';
+          : 'PHASE 1 · KHIÊN ĐÃ VỠ';
 
   const getBossStatusText = (): string | null => {
-    if (!isDemo) {
-      if (isShielded) {
-        return '🛡️ Khiên hấp thụ 50% sát thương · Dùng vật phẩm khắc chế để phá khiên!';
-      }
-      if (enrageState === 'active') {
-        return '🔥 Boss đã nổi cuồng nộ (+5 ATK)! Dùng vật phẩm để kiềm chế!';
-      }
-      if (enrageState === 'suppressed') {
-        return '🧊 Cuồng nộ đã bị kiềm chế — Hãy dứt điểm Boss!';
-      }
-      if (phase === 1 && !isShielded) {
-        return '💥 Khiên đã vỡ! Sát thương gây ra tối đa!';
-      }
-      return null;
+    if (isShielded) {
+      return '🛡️ Khiên hấp thụ 50% sát thương · Dùng Cuộn Sớ Phá Khiên (Ải 2) để phá!';
     }
-
-    if (phase === 1 || phase === 'transition_p2') {
-      return null;
+    if (enrageState === 'active') {
+      return '🔥 Boss nổi Cuồng Nộ (+5 ATK)! Dùng Túi Ấn Chế Ngự (Ải 4) để kiềm chế!';
     }
-    if (isShielded && !counterUnlocked) {
-      return '🛡️ Phase 2 (Khiên bật): Cần Cuộn Sớ Phá Khiên rơi từ quái Ải 4!';
+    if (enrageState === 'suppressed') {
+      return '🧊 Cuồng Nộ đã bị kiềm chế — Hãy dứt điểm Boss!';
     }
-    if (isShielded && counterUnlocked) {
-      return '📜 Đang giữ Cuộn Sớ Phá Khiên! Bấm nút bên dưới để phá khiên (dùng 1 lần)!';
+    if (phase === 1 && !isShielded) {
+      return '💥 Khiên đã vỡ! Sát thương gây ra tối đa!';
     }
-    return '💥 Phase 3: Khiên đã vỡ tan — Tấn công dứt điểm Boss!';
+    return null;
   };
 
   const statusText = hasBoss ? getBossStatusText() : null;
-  const isDangerHeader = isDemo ? phase === 3 : isEnragedPhase && enrageState === 'active';
+  const isDangerHeader = isEnragedPhase && enrageState === 'active';
 
   return (
     <View style={styles.wrapper}>
@@ -201,10 +176,8 @@ export function BossHud({
           style={[
             styles.statusPill,
             isShielded
-              ? counterUnlocked
-                ? styles.shieldUnlockReady
-                : styles.shieldActive
-              : enrageState === 'active' || phase === 3
+              ? styles.shieldUnlockReady
+              : enrageState === 'active'
                 ? styles.shieldBroken
                 : styles.phaseNormal,
             badgeAnimatedStyle,

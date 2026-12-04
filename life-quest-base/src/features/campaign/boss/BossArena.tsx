@@ -22,7 +22,7 @@ import {
   type CultistAnimationKey,
   type KnightAnimationKey,
 } from '@/features/campaign/boss/bossAssets';
-import type { BossPhase } from '@/features/campaign/boss/bossStateAdapter';
+import type { BossPhase, DroppedLootView } from '@/features/campaign/boss/bossStateAdapter';
 import { PixelSprite } from '@/features/campaign/boss/PixelSprite';
 import { useLayoutMode } from '@/layout/useLayoutMode';
 import { colors, radius, spacing } from '@/theme';
@@ -47,7 +47,7 @@ interface BossArenaProps {
   playerStrikeHoldMs?: number;
   enemyAdvancing: boolean;
   activeCultistIndex?: number | null;
-  droppedScrollVisible?: boolean;
+  droppedLoot?: DroppedLootView | null;
   playerName: string;
   playerHp: number;
   playerMaxHp: number;
@@ -95,7 +95,7 @@ export function BossArena({
   playerStrikeHoldMs = 420,
   enemyAdvancing,
   activeCultistIndex = null,
-  droppedScrollVisible = false,
+  droppedLoot = null,
   playerName,
   playerHp,
   playerMaxHp,
@@ -114,7 +114,7 @@ export function BossArena({
   const shakeX = useSharedValue(0);
   const shakeY = useSharedValue(0);
   const flashOpacity = useSharedValue(0);
-  const phase2MapOpacity = useSharedValue(phase === 3 || phase === 'transition_p3' ? 1 : 0);
+  const phase2MapOpacity = useSharedValue(phase === 2 || phase === 'transition_p2' ? 1 : 0);
   const playerLungeX = useSharedValue(0);
   const enemyAdvanceX = useSharedValue(0);
   const floatY = useSharedValue(0);
@@ -122,7 +122,7 @@ export function BossArena({
 
   useEffect(() => {
     const darkMap =
-      hasBoss && (isDarkMap !== undefined ? isDarkMap : phase === 3 || phase === 'transition_p3');
+      hasBoss && (isDarkMap !== undefined ? isDarkMap : phase === 2 || phase === 'transition_p2');
     phase2MapOpacity.value = withTiming(darkMap ? 1 : 0, { duration: 500 });
   }, [hasBoss, isDarkMap, phase, phase2MapOpacity]);
 
@@ -412,16 +412,20 @@ export function BossArena({
             </View>
           ) : null}
 
-          {droppedScrollVisible ? (
+          {droppedLoot ? (
             <View style={styles.lootDropWrap}>
               <Image
-                source={BOSS_UI_ASSETS.counterScroll}
+                source={
+                  droppedLoot.icon === 'pouch'
+                    ? BOSS_UI_ASSETS.lootPouch
+                    : BOSS_UI_ASSETS.counterScroll
+                }
                 resizeMode="contain"
                 style={[styles.lootDropImg, WEB_PIXEL_STYLE]}
               />
               <View style={styles.lootDropTag}>
                 <AppText variant="caption" color={colors.goldBright}>
-                  📜 Cuộn Sớ Phá Khiên!
+                  {droppedLoot.label}
                 </AppText>
               </View>
             </View>
