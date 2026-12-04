@@ -8,7 +8,9 @@ import { ResponsiveColumns } from '@/components/layout/ResponsiveColumns';
 import { Button, EmptyState, Panel, ProgressBar, Screen, SectionHeader } from '@/components/ui';
 import { AppText } from '@/components/ui/AppText';
 import { CAMPAIGN_CHAPTERS, campaignStageCount } from '@/domain/catalog/campaign';
+import { getCampaignBossPreparation } from '@/domain/services/bossCombatService';
 import { nextPlayableStage } from '@/domain/services/combatService';
+import { storyItemMeta } from '@/features/campaign/boss/bossStateAdapter';
 import { loadCampaignProgress } from '@/game/commands/loadCampaignProgress';
 import { startCampaignBattle } from '@/game/commands/startCampaignBattle';
 import { useLayoutMode } from '@/layout/useLayoutMode';
@@ -48,6 +50,7 @@ export function CampaignScreen() {
   const stageTotal = campaignStageCount(chapterIndex);
   const finished = Boolean(progress) && nextPlayableStage(progress!) === null;
   const chapter1ClearedCount = chapterIndex > 1 ? 5 : Math.min(stagesCleared, 5);
+  const bossPrep = progress ? getCampaignBossPreparation(progress) : null;
 
   const onFight = async () => {
     setBusy(true);
@@ -86,6 +89,26 @@ export function CampaignScreen() {
       ) : (
         <Button label={busy ? t('campaign.opening') : t('campaign.fightNext')} onPress={onFight} disabled={busy} />
       )}
+      {bossPrep ? (
+        <View style={styles.replaySection}>
+          <AppText variant="label" color={colors.goldBright}>
+            Vật phẩm khắc chế Trùm cuối Chương 1
+          </AppText>
+          {bossPrep.items.map((item) => {
+            const meta = storyItemMeta(item.id, item.effect);
+            return (
+              <AppText
+                key={item.id}
+                variant="caption"
+                color={item.owned ? colors.sage : colors.parchmentDim}
+              >
+                {item.owned ? '✓' : '🔒'} {meta.name} —{' '}
+                {item.owned ? 'Đã sở hữu' : `Nhận khi vượt Ải ${item.sourceStageIndex + 1}`}
+              </AppText>
+            );
+          })}
+        </View>
+      ) : null}
       {chapter1ClearedCount > 0 ? (
         <View style={styles.replaySection}>
           <AppText variant="label" color={colors.gold}>

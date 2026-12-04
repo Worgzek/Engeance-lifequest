@@ -4,7 +4,11 @@ import type {
   CultistAnimationKey,
   KnightAnimationKey,
 } from '@/features/campaign/boss/bossAssets';
-import type { CampaignBattleOutcome, CampaignBattleState } from '@/domain/types';
+import type {
+  CampaignBattleOutcome,
+  CampaignStoryItemEffect,
+  CampaignStoryItemState,
+} from '@/domain/types';
 
 export type BossPhase = 1 | 'transition_p2' | 2 | 'transition_p3' | 3;
 
@@ -13,6 +17,11 @@ export interface SpecialCounterItem {
   readonly name: string;
   readonly description: string;
   readonly charges: number;
+  readonly icon?: 'scroll' | 'pouch';
+  readonly available?: boolean;
+  readonly owned?: boolean;
+  readonly used?: boolean;
+  readonly sourceStageIndex?: number;
 }
 
 export interface BossCombatViewState {
@@ -31,6 +40,7 @@ export interface BossCombatViewState {
   readonly playerMaxMp: number;
   readonly phase: BossPhase;
   readonly isShielded: boolean;
+  readonly enrageState: 'inactive' | 'active' | 'suppressed';
   readonly counterUnlocked: boolean;
   readonly heroAnim: KnightAnimationKey;
   readonly bossAnim: BossAnimationKey;
@@ -42,12 +52,12 @@ export interface BossCombatViewState {
   readonly turn: number;
   readonly normalComboCount: number;
   readonly counterItem: SpecialCounterItem;
+  readonly storyItems: readonly SpecialCounterItem[];
   readonly log: readonly string[];
 }
 
 export const CHAPTER_1_STAGE_COUNT = 5;
 export const BOSS_PHASE_2_HP_RATIO = 0.72;
-export const BOSS_HALF_HP_ITEM_RATIO = 0.5;
 
 export function getChapter1CultistCount(stageIndex: number): number {
   const clamped = Math.max(0, Math.min(CHAPTER_1_STAGE_COUNT - 1, stageIndex));
@@ -68,11 +78,51 @@ export function computeAliveCultists(total: number, hp: number, maxHp: number): 
   return Math.max(1, Math.min(total, Math.ceil((hp / maxHp) * total)));
 }
 
+export function storyItemMeta(id: string, effect: CampaignStoryItemEffect): {
+  name: string;
+  description: string;
+  icon: 'scroll' | 'pouch';
+} {
+  if (id === 'ch1-shield-counter' || effect === 'break-shield') {
+    return {
+      name: 'Cuộn Sớ Phá Khiên',
+      description: 'Phá tan Khiên Cổ Đại của Boss ở Phase 1 (dùng 1 lần/trận)',
+      icon: 'scroll',
+    };
+  }
+  return {
+    name: 'Ấn Chế Ngự Cuồng Nộ',
+    description: 'Triệt tiêu trạng thái Cuồng Nộ (+ATK) của Boss ở Phase 2',
+    icon: 'pouch',
+  };
+}
+
+export function mapStoryItemsForUi(
+  items: readonly CampaignStoryItemState[],
+  availableIds: ReadonlySet<string>,
+): SpecialCounterItem[] {
+  return items.map((item) => {
+    const meta = storyItemMeta(item.id, item.effect);
+    return {
+      id: item.id,
+      name: meta.name,
+      description: meta.description,
+      icon: meta.icon,
+      charges: item.owned && !item.used ? 1 : 0,
+      available: availableIds.has(item.id),
+      owned: item.owned,
+      used: item.used,
+      sourceStageIndex: item.sourceStageIndex,
+    };
+  });
+}
+
 export const CHAPTER_1_COUNTER_ITEM: SpecialCounterItem = {
   id: 'ancient_seal_scroll',
   name: 'Cuộn Sớ Phá Khiên',
   description: 'Rơi khi hạ quái Ải 4 — mỗi cuộn chỉ dùng được 1 lần tại Ải 5',
   charges: 0,
+  icon: 'scroll',
 };
 
 export function createDemoStageState(
@@ -101,6 +151,7 @@ export function createDemoStageState(
     playerMaxMp: 64,
     phase: 1,
     isShielded: false,
+    enrageState: 'inactive',
     counterUnlocked: scrolls > 0,
     heroAnim: 'idle',
     bossAnim: 'phase1Idle',
@@ -114,32 +165,11 @@ export function createDemoStageState(
     turn: 1,
     normalComboCount: 0,
     counterItem: { ...CHAPTER_1_COUNTER_ITEM, charges: scrolls },
+    storyItems: [],
     log: [
       hasBoss
         ? `Ải 5 (Trùm cuối): Vệ Thần Hắc Hỏa xuất trận — Phase 1 (Đang có ${scrolls} Cuộn Sớ)!`
         : `Ải ${clampedStage + 1}: Xuất hiện ${cultistTotal} Tín Đồ Hắc Ám!${clampedStage === 3 ? ' (Hạ hết sẽ rơi Cuộn Sớ Phá Khiên)' : ''}`,
     ],
-  };
-}
-
-export interface ExtendedBattleHints {
-  readonly phase?: BossPhase;
-  readonly isShielded?: boolean;
-  readonly dialogue?: string | null;
-  readonly counterCharges?: number;
-}
-
-export function extractBattleBossHints(battle: CampaignBattleState): ExtendedBattleHints {
-  const record = battle as unknown as {
-    phase?: BossPhase;
-    isShielded?: boolean;
-    dialogue?: string | null;
-    counterCharges?: number;
-  };
-  return {
-    phase: record.phase,
-    isShielded: record.isShielded,
-    dialogue: record.dialogue,
-    counterCharges: record.counterCharges,
   };
 }

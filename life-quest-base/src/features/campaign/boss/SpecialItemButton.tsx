@@ -18,6 +18,7 @@ interface SpecialItemButtonProps {
   description: string;
   charges: number;
   highlight: boolean;
+  icon?: 'scroll' | 'pouch';
   badgeText?: string;
   disabled?: boolean;
   onPress: () => void;
@@ -33,6 +34,7 @@ export function SpecialItemButton({
   description,
   charges,
   highlight,
+  icon = 'scroll',
   badgeText,
   disabled = false,
   onPress,
@@ -73,7 +75,7 @@ export function SpecialItemButton({
       >
         <View style={styles.iconBox}>
           <Image
-            source={BOSS_UI_ASSETS.counterScroll}
+            source={icon === 'pouch' ? BOSS_UI_ASSETS.lootPouch : BOSS_UI_ASSETS.counterScroll}
             resizeMode="contain"
             style={[styles.icon, WEB_PIXEL_STYLE]}
           />

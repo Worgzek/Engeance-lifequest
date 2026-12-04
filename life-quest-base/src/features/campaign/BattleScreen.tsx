@@ -7,7 +7,12 @@ import { DestinationHeader } from '@/components/layout/DestinationHeader';
 import { Button, Panel, Screen } from '@/components/ui';
 import { AppText } from '@/components/ui/AppText';
 import { CAMPAIGN_SKILL_MP_COST } from '@/domain/rules';
-import type { CampaignAction } from '@/domain/types';
+import { availableCampaignStoryItems } from '@/domain/services/bossCombatService';
+import type {
+  CAMPAIGN_ACTION_REJECTIONS,
+  CampaignAction,
+  CampaignActionRequest,
+} from '@/domain/types';
 import type {
   BossAnimationKey,
   BossVfxKey,
@@ -22,14 +27,15 @@ import {
   CHAPTER_1_STAGE_COUNT,
   computeAliveCultists,
   createDemoStageState,
-  extractBattleBossHints,
   getChapter1CultistCount,
   isChapter1BossStage,
+  mapStoryItemsForUi,
+  storyItemMeta,
   type BossCombatViewState,
   type BossPhase,
 } from '@/features/campaign/boss/bossStateAdapter';
 import { SpecialItemButton } from '@/features/campaign/boss/SpecialItemButton';
-import { performCampaignAction } from '@/game/commands/performCampaignAction';
+import { submitCampaignAction } from '@/game/commands/performCampaignAction';
 import { startCampaignBattle } from '@/game/commands/startCampaignBattle';
 import { useLayoutMode } from '@/layout/useLayoutMode';
 import { useCampaignStore } from '@/stores/campaignStore';
@@ -37,13 +43,43 @@ import { usePlayerStore } from '@/stores/playerStore';
 import { useSkillStore } from '@/stores/skillStore';
 import { colors, spacing } from '@/theme';
 
+function mapRejectionMessage(
+  reason: (typeof CAMPAIGN_ACTION_REJECTIONS)[number] | string,
+  t: (key: string) => string,
+): string {
+  switch (reason) {
+    case 'not_enough_mp':
+      return t('campaign.errors.notEnoughMp');
+    case 'skill_equip_invalid':
+      return t('campaign.errors.noEquippedSkill');
+    case 'battle_busy':
+      return 'Đang xử lý lượt đánh trước, vui lòng đợi.';
+    case 'story_item_not_owned':
+      return 'Bạn chưa sở hữu vật phẩm cốt truyện này (cần vượt ải trước đó).';
+    case 'story_item_already_used':
+      return 'Vật phẩm này đã được dùng trong trận hiện tại.';
+    case 'shield_inactive':
+      return 'Boss hiện không còn Khiên để phá.';
+    case 'enrage_inactive':
+      return 'Boss chưa nổi Cuồng Nộ.';
+    case 'campaign_stage_mismatch':
+    case 'battle_stale':
+      return 'Trạng thái ải đã thay đổi, hãy quay lại Câu chuyện để tải lại.';
+    default:
+      return t('campaign.errors.actionFailed');
+  }
+}
+
 export function BattleScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const params = useLocalSearchParams<{ replayStage?: string; unlocked?: string }>();
   const { isMobile } = useLayoutMode();
+
   const battle = useCampaignStore((state) => state.battle);
-  const rewards = useCampaignStore((state) => state.lastRewards);
+  const summary = useCampaignStore((state) => state.summary);
+  const lastRewards = useCampaignStore((state) => state.lastRewards);
+  const actionInFlight = useCampaignStore((state) => state.actionInFlight);
   const character = usePlayerStore((state) => state.character);
   const equippedActiveIds = useSkillStore((state) => state.equippedActiveIds);
 
@@ -61,11 +97,8 @@ export function BattleScreen() {
   const [scrollCharges, setScrollCharges] = useState(0);
   const [stage4ScrollPicked, setStage4ScrollPicked] = useState(false);
 
-  // Visual overlay state used for real store battles while awaiting Minh & Hieu's extended battle fields.
-  const [localPhase, setLocalPhase] = useState<BossPhase>(1);
-  const [localShielded, setLocalShielded] = useState(false);
-  const [localCounterUnlocked, setLocalCounterUnlocked] = useState(false);
-  const [localCounterCharges, setLocalCounterCharges] = useState(0);
+  // Visual animation state driven by real battle.events in store mode
+  const [localTransitioning, setLocalTransitioning] = useState(false);
   const [localComboCount, setLocalComboCount] = useState(0);
   const [localHeroAnim, setLocalHeroAnim] = useState<KnightAnimationKey>('idle');
   const [localAnim, setLocalAnim] = useState<BossAnimationKey>('phase1Idle');
@@ -84,6 +117,7 @@ export function BattleScreen() {
   const scrollChargesRef = useRef(scrollCharges);
   scrollChargesRef.current = scrollCharges;
   const handledReplayKeyRef = useRef<string | null>(null);
+  const seenEventCountRef = useRef(0);
 
   const clearTimers = useCallback(() => {
     for (const timer of timersRef.current) {
@@ -117,24 +151,27 @@ export function BattleScreen() {
   );
 
   const resetRealOverlay = useCallback(
-    (stageIndex: number) => {
+    (stageIndex: number, initialEventsCount: number, hasBoss: boolean, bossPhase: 1 | 2) => {
       clearTimers();
+      seenEventCountRef.current = initialEventsCount;
+      setBusy(false);
       setEnemyAdvancing(false);
       setActiveCultistIndex(null);
       setStage4ScrollPicked(false);
-      const hasBoss = isChapter1BossStage(stageIndex);
-      const carried = scrollChargesRef.current;
-      setLocalPhase(1);
-      setLocalShielded(false);
-      setLocalCounterUnlocked(carried > 0);
-      setLocalCounterCharges(hasBoss ? carried : 0);
+      setLocalTransitioning(false);
       setLocalComboCount(0);
       setLocalHeroAnim('idle');
-      setLocalAnim('phase1Idle');
+      setLocalAnim(bossPhase === 2 ? 'phase2Idle' : 'phase1Idle');
       setLocalCultistAnim('idle');
       setLocalVfx(null);
       setLocalDialogue(
-        hasBoss ? 'Thử xem kiếm của ngươi đủ sức chạm vào ta không!' : null,
+        hasBoss
+          ? bossPhase === 2
+            ? 'Ngọn lửa Hắc Hỏa sẽ thiêu rụi tất cả!'
+            : 'Hộ Thuẫn Cổ đang bảo hộ ta. Hãy thử sức đi!'
+          : stageIndex >= 0
+            ? null
+            : null,
       );
       setLocalFloating(null);
     },
@@ -143,7 +180,12 @@ export function BattleScreen() {
 
   useEffect(() => {
     if (battle) {
-      resetRealOverlay(battle.stageIndex);
+      resetRealOverlay(
+        battle.stageIndex,
+        battle.events.length,
+        Boolean(battle.boss),
+        battle.boss?.phase ?? 1,
+      );
     }
   }, [battle?.stageId, resetRealOverlay]);
 
@@ -209,13 +251,21 @@ export function BattleScreen() {
     ? t(`skills.${activeSkillId}.name`, { defaultValue: activeSkillId })
     : t('campaign.actions.noSkill');
 
-  const hints = battle ? extractBattleBossHints(battle) : {};
   const realStageIndex = battle?.stageIndex ?? 0;
-  const realCultistTotal = getChapter1CultistCount(realStageIndex);
-  const realHasBoss = isChapter1BossStage(realStageIndex);
-  const realCultistAlive = battle
+  const realHasBoss = Boolean(battle?.boss);
+  const realCultistTotal = realHasBoss ? 0 : getChapter1CultistCount(realStageIndex);
+  const realCultistAlive = battle && !realHasBoss
     ? computeAliveCultists(realCultistTotal, battle.enemy.hp, battle.enemy.maxHp)
     : 0;
+  const realBossState = battle?.boss ?? null;
+  const availableItems = battle ? availableCampaignStoryItems(battle) : [];
+  const availableItemIds = new Set(availableItems.map((entry) => entry.id));
+  const realStoryItems = realBossState
+    ? mapStoryItemsForUi(realBossState.items, availableItemIds)
+    : [];
+  const realPhase: BossPhase = localTransitioning
+    ? 'transition_p2'
+    : (realBossState?.phase ?? 1);
 
   const viewState: BossCombatViewState = activeModeDemo
     ? demoState
@@ -233,33 +283,32 @@ export function BattleScreen() {
         playerMaxHp: battle!.player.maxHp,
         playerMp: battle!.player.mp,
         playerMaxMp: battle!.player.maxMp,
-        phase: hints.phase ?? localPhase,
-        isShielded: hints.isShielded ?? localShielded,
-        counterUnlocked: localCounterUnlocked,
+        phase: realPhase,
+        isShielded: realBossState?.shieldActive ?? false,
+        enrageState: realBossState?.enrage ?? 'inactive',
+        counterUnlocked: realStoryItems.some((item) => item.charges > 0),
         heroAnim: localHeroAnim,
         bossAnim: localAnim,
         activeVfx: localVfx,
-        dialogue: hints.dialogue !== undefined ? hints.dialogue : localDialogue,
+        dialogue: localDialogue,
         floatingText: localFloating,
         floatingTone: localFloatingTone,
         outcome: battle!.outcome,
         turn: battle!.turn,
         normalComboCount: localComboCount,
-        counterItem: {
-          ...CHAPTER_1_COUNTER_ITEM,
-          charges: hints.counterCharges ?? localCounterCharges,
-        },
+        counterItem: realStoryItems[0] ?? { ...CHAPTER_1_COUNTER_ITEM, charges: 0 },
+        storyItems: realStoryItems,
         log: battle!.log.map((line) =>
           t(line, { enemy: t(battle!.enemy.nameKey), skill: skillLabel }),
         ),
       };
 
   const ongoing = viewState.outcome === 'ongoing';
+  const inputLocked = busy || actionInFlight;
   const hasEquippedPowerSkill = equippedActiveIds.length > 0;
-  const canSkill =
-    hasEquippedPowerSkill && viewState.playerMp >= CAMPAIGN_SKILL_MP_COST;
+  const canSkill = hasEquippedPowerSkill && viewState.playerMp >= CAMPAIGN_SKILL_MP_COST;
 
-  const triggerCounterBreakClimax = (isDemoRun: boolean) => {
+  const triggerDemoCounterBreakClimax = () => {
     setBusy(true);
     setPlayerStrikeHoldMs(680);
     setPlayerLungeKey((k) => k + 1);
@@ -267,75 +316,47 @@ export function BattleScreen() {
     setFlashKey((k) => k + 1);
     setScrollCharges((prev) => Math.max(0, prev - 1));
 
-    if (isDemoRun) {
+    setDemoState((prev) => ({
+      ...prev,
+      isShielded: false,
+      phase: 'transition_p3',
+      heroAnim: 'walk',
+      bossAnim: 'transition',
+      activeVfx: 'fireSlash',
+      bossHp: Math.max(1, prev.bossHp - 220),
+      floatingText: '💥 VỠ KHIÊN! -220',
+      floatingTone: 'break',
+      dialogue: 'Không thể nào! Ngươi có Cuộn Sớ Phá Khiên Cổ?!',
+      counterItem: {
+        ...prev.counterItem,
+        charges: Math.max(0, prev.counterItem.charges - 1),
+      },
+      turn: prev.turn + 1,
+      log: [
+        ...prev.log,
+        'Bạn kích hoạt Cuộn Sớ Phá Khiên (tiêu hao 1 cuộn) — Hộ Thuẫn Cổ vỡ tan (-220 HP)!',
+        'Vệ Thần Hắc Hỏa gầm thét, bùng cháy tiến vào Phase 3!',
+      ],
+    }));
+
+    schedule(() => {
+      setDemoState((prev) => ({ ...prev, heroAnim: 'heavySlash' }));
+    }, 180);
+
+    schedule(() => {
       setDemoState((prev) => ({
         ...prev,
-        isShielded: false,
-        phase: 'transition_p3',
-        heroAnim: 'walk',
-        bossAnim: 'transition',
-        activeVfx: 'fireSlash',
-        bossHp: Math.max(1, prev.bossHp - 220),
-        floatingText: '💥 VỠ KHIÊN! -220',
-        floatingTone: 'break',
-        dialogue: 'Không thể nào! Ngươi có Cuộn Sớ Phá Khiên Cổ?!',
-        counterItem: {
-          ...prev.counterItem,
-          charges: Math.max(0, prev.counterItem.charges - 1),
-        },
-        turn: prev.turn + 1,
-        log: [
-          ...prev.log,
-          'Bạn kích hoạt Cuộn Sớ Phá Khiên (tiêu hao 1 cuộn) — Hộ Thuẫn Cổ vỡ tan (-220 HP)!',
-          'Vệ Thần Hắc Hỏa gầm thét, bùng cháy tiến vào Phase 3!',
-        ],
+        heroAnim: 'idle',
+        phase: 3,
+        bossAnim: 'phase2Idle',
+        activeVfx: null,
+        dialogue: 'Được lắm! Hãy nếm thử ngọn lửa Hắc Hỏa Phase 3!',
       }));
+    }, 860);
 
-      schedule(() => {
-        setDemoState((prev) => ({ ...prev, heroAnim: 'heavySlash' }));
-      }, 180);
-
-      schedule(() => {
-        setDemoState((prev) => ({
-          ...prev,
-          heroAnim: 'idle',
-          phase: 3,
-          bossAnim: 'phase2Idle',
-          activeVfx: null,
-          dialogue: 'Được lắm! Hãy nếm thử ngọn lửa Hắc Hỏa Phase 3!',
-        }));
-      }, 860);
-
-      schedule(() => {
-        setBusy(false);
-      }, 1140);
-    } else {
-      setLocalShielded(false);
-      setLocalCounterCharges((prev) => Math.max(0, prev - 1));
-      setLocalPhase('transition_p3');
-      setLocalHeroAnim('walk');
-      setLocalAnim('transition');
-      setLocalVfx('fireSlash');
-      setLocalFloating('💥 VỠ KHIÊN!');
-      setLocalFloatingTone('break');
-      setLocalDialogue('Không thể nào! Ngươi đã phá vỡ Hộ Thuẫn Cổ?!');
-
-      schedule(() => {
-        setLocalHeroAnim('heavySlash');
-      }, 180);
-
-      schedule(() => {
-        setLocalHeroAnim('idle');
-        setLocalPhase(3);
-        setLocalAnim('phase2Idle');
-        setLocalVfx(null);
-        setLocalDialogue('Được lắm! Hãy nếm thử ngọn lửa Phase 3!');
-      }, 860);
-
-      schedule(() => {
-        setBusy(false);
-      }, 1140);
-    }
+    schedule(() => {
+      setBusy(false);
+    }, 1140);
   };
 
   const runDemoCultistSequence = (
@@ -344,7 +365,6 @@ export function BattleScreen() {
     perCultistDmg: number,
     runningPlayerHp: number,
   ) => {
-    // Step 1: Only attackerIdx walks forward toward Knight; others stand still
     setActiveCultistIndex(attackerIdx);
     setEnemyAdvancing(true);
     setDemoState((prev) => ({
@@ -353,7 +373,6 @@ export function BattleScreen() {
       cultistAnim: 'walk',
     }));
 
-    // Step 2 (260ms): attackerIdx reaches Knight and slashes
     schedule(() => {
       const nextPlayerHp = Math.max(0, runningPlayerHp - perCultistDmg);
       const isLast = attackerIdx >= totalAttackers - 1 || nextPlayerHp <= 0;
@@ -376,7 +395,6 @@ export function BattleScreen() {
         ],
       }));
 
-      // Step 3 (+300ms): attackerIdx walks back to formation
       schedule(() => {
         setEnemyAdvancing(false);
         setDemoState((prev) => ({
@@ -385,7 +403,6 @@ export function BattleScreen() {
           cultistAnim: 'walk',
         }));
 
-        // Step 4 (+260ms): attackerIdx is settled in its spot
         schedule(() => {
           setDemoState((prev) => ({
             ...prev,
@@ -398,7 +415,6 @@ export function BattleScreen() {
             return;
           }
 
-          // Brief pause before the next Cultist steps forward
           schedule(() => {
             runDemoCultistSequence(
               attackerIdx + 1,
@@ -423,7 +439,6 @@ export function BattleScreen() {
   ) => {
     const walkAnim: BossAnimationKey = phaseAfterHit === 3 ? 'phase2Walk' : 'phase1Walk';
 
-    // Step 1: Enemy walks forward toward Knight
     setEnemyAdvancing(true);
     setDemoState((prev) => ({
       ...prev,
@@ -432,7 +447,6 @@ export function BattleScreen() {
       bossAnim: hasBoss ? walkAnim : prev.bossAnim,
     }));
 
-    // Step 2: Enemy reaches Knight and strikes
     schedule(() => {
       setShakeKey((k) => k + 1);
       setDemoState((prev) => {
@@ -455,7 +469,6 @@ export function BattleScreen() {
         };
       });
 
-      // Step 3: Enemy walks back to formation
       schedule(() => {
         setEnemyAdvancing(false);
         setDemoState((prev) => ({
@@ -501,7 +514,6 @@ export function BattleScreen() {
     const nextNormalCombo =
       action === 'attack' ? (isComboHeavyHit ? 0 : demoState.normalComboCount + 1) : demoState.normalComboCount;
 
-    // Stages 1-4: Cultist mini-monster wave combat
     if (!demoState.hasBoss) {
       const dmg = isHeavyStrike ? 140 : 85;
       const mpCost = action === 'skill' ? CAMPAIGN_SKILL_MP_COST : 0;
@@ -510,7 +522,6 @@ export function BattleScreen() {
       const nextAlive = computeAliveCultists(demoState.cultistTotal, nextHp, demoState.bossMaxHp);
       const droppedCount = Math.max(0, demoState.cultistAlive - nextAlive);
 
-      // Step 1 (0ms): Knight walks forward toward Cultists; Cultists stand completely still
       setDemoState((prev) => ({
         ...prev,
         playerMp: Math.max(0, prev.playerMp - mpCost),
@@ -519,15 +530,10 @@ export function BattleScreen() {
         cultistAnim: 'idle',
       }));
 
-      // Step 2 (180ms): Knight reaches melee range -> starts full slash animation
       schedule(() => {
-        setDemoState((prev) => ({
-          ...prev,
-          heroAnim: knightStrikeAnim,
-        }));
+        setDemoState((prev) => ({ ...prev, heroAnim: knightStrikeAnim }));
       }, 180);
 
-      // Step 3 (340ms): Blade connects -> impact, HP drop, VFX
       schedule(() => {
         if (isHeavyStrike) {
           setFlashKey((k) => k + 1);
@@ -554,7 +560,6 @@ export function BattleScreen() {
         }));
       }, 340);
 
-      // Step 4 (returnStartMs): Full slash animation finished -> Knight steps back to corner
       schedule(() => {
         setDemoState((prev) => ({
           ...prev,
@@ -564,7 +569,6 @@ export function BattleScreen() {
         }));
       }, returnStartMs);
 
-      // Step 5 (returnDoneMs): Knight has returned to left corner -> wait briefly then Cultists attack
       schedule(() => {
         const droppedAtStage4 = demoState.stageIndex === 3 && defeated;
         setDemoState((prev) => ({
@@ -589,7 +593,6 @@ export function BattleScreen() {
           return;
         }
 
-        // Step 6 (+200ms clear pause at corner): Wait before Cultists advance 1-by-1
         schedule(() => {
           const perCultistDmg = 13 + demoState.stageIndex * 2;
           runDemoCultistSequence(0, nextAlive, perCultistDmg, demoState.playerHp);
@@ -598,10 +601,6 @@ export function BattleScreen() {
       return;
     }
 
-    // Stage 5 Boss: 3-Phase Logic
-    // Phase 1: Normal (no shield) -> drop <= 72% transitions to Phase 2 (Shield ON)
-    // Phase 2: Shield ON -> player must use the Scroll dropped from Stage 4 (single-use per pickup)
-    // Phase 3: Shield broken -> full damage to victory!
     const mpCost = action === 'skill' ? CAMPAIGN_SKILL_MP_COST : 0;
     const isPhase2Protected = demoState.phase === 2 && demoState.isShielded;
     const dmg = isPhase2Protected
@@ -621,7 +620,6 @@ export function BattleScreen() {
     const clampedBossHp = isPhase2Protected ? Math.max(1, rawNextHp) : rawNextHp;
     const bossDefeated = demoState.phase === 3 && clampedBossHp <= 0;
 
-    // Step 1 (0ms): Knight walks forward toward Boss; Boss stands completely still in idle
     setDemoState((prev) => ({
       ...prev,
       playerMp: Math.max(0, prev.playerMp - mpCost),
@@ -630,15 +628,10 @@ export function BattleScreen() {
       bossAnim: prev.phase === 3 ? 'phase2Idle' : 'phase1Idle',
     }));
 
-    // Step 2 (180ms): Knight reaches Boss -> begins full slash animation
     schedule(() => {
-      setDemoState((prev) => ({
-        ...prev,
-        heroAnim: knightStrikeAnim,
-      }));
+      setDemoState((prev) => ({ ...prev, heroAnim: knightStrikeAnim }));
     }, 180);
 
-    // Step 3 (340ms): Impact lands on Boss
     schedule(() => {
       setShakeKey((k) => k + 1);
       if (isHeavyStrike || enteringPhase2) {
@@ -696,7 +689,6 @@ export function BattleScreen() {
       });
     }, 340);
 
-    // Step 4 (returnStartMs): Full slash animation completed -> Knight returns to corner
     schedule(() => {
       setDemoState((prev) => ({
         ...prev,
@@ -705,7 +697,6 @@ export function BattleScreen() {
       }));
     }, returnStartMs);
 
-    // Step 5 (returnDoneMs): Knight has returned to left corner & settles -> Boss's turn
     schedule(() => {
       const settledPhase: BossPhase = enteringPhase2 ? 2 : demoState.phase;
       setDemoState((prev) => ({
@@ -725,7 +716,6 @@ export function BattleScreen() {
         return;
       }
 
-      // Step 6 (+200ms / +340ms on Phase 2 transform): Boss attacks only after Knight is back at corner
       schedule(() => {
         const counterDmg = settledPhase === 3 ? 26 : settledPhase === 2 ? 20 : 14;
         const bossAttackAnim: BossAnimationKey =
@@ -741,135 +731,222 @@ export function BattleScreen() {
     }, returnDoneMs);
   };
 
-  const act = async (action: CampaignAction, skillId?: string) => {
+  /**
+   * Real Store / Backend execution via PR #2 `submitCampaignAction` & `battle.events`.
+   */
+  const runRealBackendAction = async (request: CampaignActionRequest) => {
+    if (!battle || inputLocked) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+
+    const isRun = request.type === 'run';
+    const isUseItem = request.type === 'use-item';
+    const isRealComboHeavy = request.type === 'attack' && localComboCount >= 2;
+    const isRealHeavy = isUseItem || request.type === 'skill' || isRealComboHeavy;
+    const realHoldMs = isRealHeavy ? 680 : 420;
+    const returnStartMs = 180 + realHoldMs;
+    const returnDoneMs = returnStartMs + 240;
+
+    if (!isRun) {
+      if (request.type === 'attack') {
+        setLocalComboCount(isRealComboHeavy ? 0 : localComboCount + 1);
+      }
+      setPlayerStrikeHoldMs(realHoldMs);
+      setPlayerLungeKey((k) => k + 1);
+      setLocalHeroAnim('walk');
+      schedule(() => {
+        setLocalHeroAnim(isRealHeavy ? 'heavySlash' : 'normalSlash');
+      }, 180);
+    } else {
+      setLocalHeroAnim('walk');
+    }
+
+    const result = await submitCampaignAction(request);
+    if (!result.accepted) {
+      clearTimers();
+      setLocalHeroAnim('idle');
+      setBusy(false);
+      setError(mapRejectionMessage(result.reason, t));
+      return;
+    }
+
+    const next = result.battle;
+    const newEvents = next.events.slice(seenEventCountRef.current);
+    seenEventCountRef.current = next.events.length;
+
+    const playerHit = newEvents.find((ev) => ev.type === 'player-hit');
+    const enemyHit = newEvents.find((ev) => ev.type === 'enemy-hit');
+    const phaseChanged = newEvents.find((ev) => ev.type === 'phase-changed');
+    const shieldBroken = newEvents.find((ev) => ev.type === 'shield-broken');
+    const enrageSuppressed = newEvents.find((ev) => ev.type === 'enrage-suppressed');
+    const runFailed = newEvents.find((ev) => ev.type === 'run-failed');
+
+    if (isRun && !runFailed) {
+      setLocalHeroAnim('idle');
+      setBusy(false);
+      return;
+    }
+
+    // Impact moment at 340ms (or immediate on run-failed)
+    const impactDelay = isRun ? 60 : 340;
+    schedule(() => {
+      if (isRealHeavy || phaseChanged || shieldBroken || enrageSuppressed) {
+        setFlashKey((k) => k + 1);
+      }
+      setShakeKey((k) => k + 1);
+
+      if (!realHasBoss) {
+        const cultistDropped = next.enemy.hp < battle.enemy.hp && next.outcome === 'victory';
+        setLocalCultistAnim(cultistDropped ? 'death' : 'idle');
+        setLocalVfx(isRealHeavy ? 'fireSlash' : null);
+        if (playerHit && playerHit.type === 'player-hit') {
+          setLocalFloating(`-${playerHit.damage} HP`);
+          setLocalFloatingTone('crit');
+        } else if (runFailed) {
+          setLocalFloating('Chạy không thành!');
+          setLocalFloatingTone('enemy');
+        }
+      } else {
+        setLocalVfx(isRealHeavy || shieldBroken || phaseChanged ? 'fireSlash' : null);
+
+        if (shieldBroken && shieldBroken.cause === 'item') {
+          setLocalFloating('💥 VỠ KHIÊN!');
+          setLocalFloatingTone('break');
+          setLocalDialogue('Không thể nào! Hộ Thuẫn Cổ đã vỡ tan rồi?!');
+        } else if (enrageSuppressed) {
+          setLocalFloating('🧊 KIỀM CHẾ CUỒNG NỘ!');
+          setLocalFloatingTone('break');
+          setLocalDialogue('Sức mạnh của ta... bị phong ấn sao?!');
+        } else if (phaseChanged) {
+          setLocalTransitioning(true);
+          setLocalAnim('transition');
+          setLocalFloating('🔥 BOSS CUỒNG NỘ!');
+          setLocalFloatingTone('break');
+          setLocalDialogue('Ngươi chọc giận ta rồi đấy! Hắc Hỏa Cuồng Nộ!');
+        } else if (playerHit && playerHit.type === 'player-hit') {
+          if (playerHit.shieldAbsorbed > 0) {
+            setLocalFloating(`KHIÊN CẢN ${playerHit.shieldAbsorbed}! -${playerHit.damage} HP`);
+            setLocalFloatingTone('blocked');
+          } else {
+            setLocalFloating(`-${playerHit.damage} HP`);
+            setLocalFloatingTone('crit');
+          }
+        } else if (runFailed) {
+          setLocalFloating('Chạy không thành!');
+          setLocalFloatingTone('enemy');
+        }
+      }
+    }, impactDelay);
+
+    const effectiveReturnDoneMs = isRun ? 120 : returnDoneMs;
+    if (!isRun) {
+      schedule(() => {
+        setLocalHeroAnim('idle');
+        setLocalVfx(null);
+      }, returnStartMs);
+    }
+
+    schedule(() => {
+      setLocalHeroAnim('idle');
+      setLocalVfx(null);
+      setLocalTransitioning(false);
+      const settledBossPhase = next.boss?.phase ?? 1;
+      if (realHasBoss) {
+        setLocalAnim(settledBossPhase === 2 ? 'phase2Idle' : 'phase1Idle');
+      } else {
+        setLocalCultistAnim('idle');
+      }
+
+      if (next.outcome === 'victory') {
+        setBusy(false);
+        return;
+      }
+
+      if (!enemyHit) {
+        if (next.outcome === 'defeat') {
+          setLocalHeroAnim('death');
+        }
+        setBusy(false);
+        return;
+      }
+
+      // Enemy counter-attack turn after Knight settles at left corner
+      schedule(() => {
+        setEnemyAdvancing(true);
+        if (!realHasBoss) {
+          setActiveCultistIndex(0);
+          setLocalCultistAnim('walk');
+        } else {
+          setLocalAnim(settledBossPhase === 2 ? 'phase2Walk' : 'phase1Walk');
+        }
+
+        schedule(() => {
+          setShakeKey((k) => k + 1);
+          setLocalHeroAnim(next.outcome === 'defeat' ? 'death' : 'hurt');
+          if (enemyHit.type === 'enemy-hit') {
+            setLocalFloating(`-${enemyHit.damage} HP`);
+            setLocalFloatingTone('enemy');
+          }
+          if (!realHasBoss) {
+            setLocalCultistAnim('slash');
+          } else {
+            const isPhase2 = settledBossPhase === 2;
+            setLocalAnim(
+              isPhase2
+                ? 'phase2FlameTripleSlash'
+                : next.boss?.shieldActive
+                  ? 'phase1ShieldSlam'
+                  : 'phase1HeavyCleave',
+            );
+            setLocalVfx(isPhase2 ? 'fireTrail' : null);
+          }
+
+          schedule(() => {
+            setEnemyAdvancing(false);
+            setLocalHeroAnim(next.outcome === 'defeat' ? 'death' : 'idle');
+            setLocalAnim(settledBossPhase === 2 ? 'phase2Walk' : 'phase1Walk');
+            setLocalCultistAnim(realHasBoss ? 'idle' : 'walk');
+            setLocalVfx(null);
+
+            schedule(() => {
+              setActiveCultistIndex(null);
+              setLocalAnim(settledBossPhase === 2 ? 'phase2Idle' : 'phase1Idle');
+              setLocalCultistAnim('idle');
+              setBusy(false);
+            }, 320);
+          }, 360);
+        }, 300);
+      }, phaseChanged ? 340 : 200);
+    }, effectiveReturnDoneMs);
+  };
+
+  const act = (action: CampaignAction, skillId?: string) => {
+    if (inputLocked) {
+      return;
+    }
     if (viewState.isDemo) {
       handleDemoAction(action);
       return;
     }
-
-    setBusy(true);
-    setError(null);
-    const isRealComboHeavy = action === 'attack' && localComboCount >= 2;
-    const isRealHeavy = action === 'skill' || isRealComboHeavy;
-    const realHoldMs = isRealHeavy ? 680 : 420;
-    const realReturnDoneMs = 180 + realHoldMs + 240;
-    if (action === 'attack') {
-      setLocalComboCount(isRealComboHeavy ? 0 : localComboCount + 1);
-    }
-    setPlayerStrikeHoldMs(realHoldMs);
-    setPlayerLungeKey((k) => k + 1);
-    setLocalHeroAnim('walk');
-    if (action !== 'run') {
-      schedule(() => {
-        setLocalHeroAnim(isRealHeavy ? 'heavySlash' : 'normalSlash');
-      }, 180);
-    }
-    try {
-      const next = await performCampaignAction(action, skillId);
-      const ratio = next.enemy.maxHp > 0 ? next.enemy.hp / next.enemy.maxHp : 1;
-
-      const prevEnemyHp = battle?.enemy.hp ?? next.enemy.hp;
-      const realDmg = Math.max(0, prevEnemyHp - next.enemy.hp);
-
-      if (!realHasBoss) {
-        setShakeKey((k) => k + 1);
-        setLocalCultistAnim(next.outcome === 'victory' ? 'death' : 'idle');
-        setLocalVfx(isRealHeavy ? 'fireSlash' : null);
-        setLocalFloating(realDmg > 0 ? `-${realDmg} HP` : null);
-        setLocalFloatingTone('crit');
-      } else {
-        const shouldEnterP2 = localPhase === 1 && ratio <= BOSS_PHASE_2_HP_RATIO;
-        if (shouldEnterP2) {
-          setLocalPhase(2);
-          setLocalShielded(true);
-          setLocalAnim('transition');
-          setLocalDialogue('Đủ rồi! Hộ Thuẫn Cổ Đại — BẬT!');
-        }
-        setLocalFloating(realDmg > 0 ? `-${realDmg} HP` : null);
-        setLocalFloatingTone('crit');
-        setShakeKey((k) => k + 1);
-        setLocalVfx(isRealHeavy ? 'fireSlash' : null);
-      }
-
-      if (next.outcome === 'defeat') {
-        setLocalHeroAnim('death');
-        setBusy(false);
-      } else if (next.outcome === 'ongoing') {
-        // Wait for Knight's full slash + return to corner before Enemy advances
-        schedule(() => {
-          setLocalHeroAnim('idle');
-          setLocalVfx(null);
-          schedule(() => {
-            setEnemyAdvancing(true);
-            if (!realHasBoss) {
-              setActiveCultistIndex(0);
-              setLocalCultistAnim('walk');
-            } else {
-              setLocalAnim(localPhase === 3 ? 'phase2Walk' : 'phase1Walk');
-            }
-
-            schedule(() => {
-              setLocalHeroAnim('hurt');
-              if (!realHasBoss) {
-                setLocalCultistAnim('slash');
-              } else {
-                setLocalAnim(
-                  localPhase === 3
-                    ? 'phase2FlameTripleSlash'
-                    : localShielded
-                      ? 'phase1ShieldSlam'
-                      : 'phase1HeavyCleave',
-                );
-              }
-
-              schedule(() => {
-                setEnemyAdvancing(false);
-                setLocalHeroAnim('idle');
-                setLocalAnim(localPhase === 3 ? 'phase2Walk' : 'phase1Walk');
-                setLocalCultistAnim(realHasBoss ? 'idle' : 'walk');
-                setLocalVfx(null);
-
-                schedule(() => {
-                  setActiveCultistIndex(null);
-                  setLocalAnim(localPhase === 3 ? 'phase2Idle' : 'phase1Idle');
-                  setLocalCultistAnim('idle');
-                  setBusy(false);
-                }, 340);
-              }, 360);
-            }, 320);
-          }, 200);
-        }, realReturnDoneMs);
-      } else {
-        schedule(() => {
-          setLocalHeroAnim('idle');
-          setBusy(false);
-        }, realReturnDoneMs);
-      }
-    } catch (caught: unknown) {
-      setLocalHeroAnim('idle');
-      setBusy(false);
-      const message = caught instanceof Error ? caught.message : '';
-      if (message === 'not_enough_mp') {
-        setError(t('campaign.errors.notEnoughMp'));
-      } else if (message === 'skill_equip_invalid') {
-        setError(t('campaign.errors.noEquippedSkill'));
-      } else {
-        setError(t('campaign.errors.actionFailed'));
-      }
-    }
+    const request: CampaignActionRequest =
+      action === 'skill' ? { type: 'skill', skillId } : { type: action };
+    void runRealBackendAction(request);
   };
 
-  const onUseCounterItem = () => {
-    if (
-      busy ||
-      !viewState.hasBoss ||
-      !viewState.isShielded ||
-      viewState.counterItem.charges <= 0 ||
-      !ongoing
-    ) {
+  const onUseStoryItem = (itemId: string) => {
+    if (inputLocked || !viewState.hasBoss || !ongoing) {
       return;
     }
-    triggerCounterBreakClimax(viewState.isDemo);
+    if (viewState.isDemo) {
+      if (!viewState.isShielded || viewState.counterItem.charges <= 0) {
+        return;
+      }
+      triggerDemoCounterBreakClimax();
+      return;
+    }
+    void runRealBackendAction({ type: 'use-item', itemId });
   };
 
   const onPickupStage4Scroll = () => {
@@ -879,8 +956,6 @@ export function BattleScreen() {
     const nextCharges = scrollCharges + 1;
     setStage4ScrollPicked(true);
     setScrollCharges(nextCharges);
-    setLocalCounterUnlocked(true);
-    setLocalCounterCharges(nextCharges);
     if (viewState.isDemo) {
       setDemoState((prev) => ({
         ...prev,
@@ -894,10 +969,13 @@ export function BattleScreen() {
     }
   };
 
-  const showStage4Drop = viewState.stageIndex === 3 && viewState.outcome === 'victory';
-
   const playerDisplayName = character?.name ?? t('campaign.combat.you');
   const hasNextDemoStage = viewState.isDemo && viewState.stageIndex < CHAPTER_1_STAGE_COUNT - 1;
+  const showStage4Drop = viewState.isDemo && viewState.stageIndex === 3 && viewState.outcome === 'victory';
+  const activeRewards = !viewState.isDemo ? (summary?.rewards ?? lastRewards) : null;
+  const isSettlementPending = !viewState.isDemo && summary?.settlement === 'pending';
+  const isSettlementUnconfirmed = !viewState.isDemo && summary?.settlement === 'unconfirmed';
+  const earnedStoryItems = !viewState.isDemo ? (summary?.earnedStoryItemIds ?? []) : [];
 
   return (
     <Screen>
@@ -928,7 +1006,12 @@ export function BattleScreen() {
               onPress={() => {
                 if (demoMode) {
                   setDemoMode(false);
-                  resetRealOverlay(battle.stageIndex);
+                  resetRealOverlay(
+                    battle.stageIndex,
+                    battle.events.length,
+                    Boolean(battle.boss),
+                    battle.boss?.phase ?? 1,
+                  );
                 } else {
                   setScrollCharges(0);
                   setHighestUnlockedStage(0);
@@ -936,10 +1019,16 @@ export function BattleScreen() {
                   setDemoMode(true);
                 }
               }}
+              disabled={inputLocked}
             />
           ) : null}
           {viewState.isDemo ? (
-            <Button tone="secondary" label="↺ Reset ải" onPress={() => startDemoStage(demoStageIndex)} />
+            <Button
+              tone="secondary"
+              label="↺ Reset ải"
+              onPress={() => startDemoStage(demoStageIndex)}
+              disabled={inputLocked}
+            />
           ) : null}
         </View>
       </View>
@@ -962,7 +1051,7 @@ export function BattleScreen() {
                   tone={viewState.stageIndex === idx ? 'primary' : 'secondary'}
                   label={label}
                   onPress={() => startDemoStage(idx)}
-                  disabled={busy || !unlocked}
+                  disabled={inputLocked || !unlocked}
                 />
               </View>
             );
@@ -980,7 +1069,7 @@ export function BattleScreen() {
                   startDemoStage(idx);
                   setDemoMode(true);
                 }}
-                disabled={busy}
+                disabled={inputLocked}
               />
             </View>
           ))}
@@ -995,9 +1084,11 @@ export function BattleScreen() {
           phase={viewState.phase}
           hasBoss={viewState.hasBoss}
           isShielded={viewState.isShielded}
+          enrageState={viewState.enrageState}
           counterUnlocked={viewState.counterUnlocked}
           cultistAlive={viewState.cultistAlive}
           cultistTotal={viewState.cultistTotal}
+          isDemo={viewState.isDemo}
         />
 
         <BossArena
@@ -1007,6 +1098,11 @@ export function BattleScreen() {
           cultistAnim={viewState.cultistAnim}
           heroAnim={viewState.heroAnim}
           phase={viewState.phase}
+          isDarkMap={
+            viewState.isDemo
+              ? viewState.phase === 3 || viewState.phase === 'transition_p3'
+              : viewState.phase === 2 || viewState.phase === 'transition_p2'
+          }
           isShielded={viewState.isShielded}
           bossAnim={viewState.bossAnim}
           activeVfx={viewState.activeVfx}
@@ -1042,7 +1138,7 @@ export function BattleScreen() {
                       tone={id === activeSkillId ? 'primary' : 'secondary'}
                       label={t(`skills.${id}.name`, { defaultValue: id })}
                       onPress={() => setSelectedSkillId(id)}
-                      disabled={busy}
+                      disabled={inputLocked}
                     />
                   </View>
                 ))}
@@ -1062,7 +1158,7 @@ export function BattleScreen() {
                       : `${t('campaign.actions.attack')} (${viewState.normalComboCount}/2)`
                   }
                   onPress={() => act('attack')}
-                  disabled={busy}
+                  disabled={inputLocked}
                 />
               </View>
               <View style={styles.actionFlex}>
@@ -1074,62 +1170,98 @@ export function BattleScreen() {
                       : '🔒 Chưa có Kỹ năng'
                   }
                   onPress={() => act('skill', activeSkillId ?? undefined)}
-                  disabled={busy || !canSkill}
+                  disabled={inputLocked || !canSkill}
                 />
               </View>
             </View>
-            <Button tone="secondary" label={t('campaign.actions.run')} onPress={() => act('run')} disabled={busy} />
+            <Button
+              tone="secondary"
+              label={t('campaign.actions.run')}
+              onPress={() => act('run')}
+              disabled={inputLocked}
+            />
           </Panel>
 
           <Panel style={[styles.controlPanel, styles.specialPanel]}>
             <AppText variant="label" color={colors.goldBright}>
               Vật phẩm đặc biệt
             </AppText>
-            <SpecialItemButton
-              name={viewState.counterItem.name}
-              description={
-                !viewState.hasBoss
-                  ? `Đang giữ: ${scrollCharges} cuộn · Hạ hết quái Ải 4 để nhặt thêm Cuộn Sớ phá khiên Ải 5`
-                  : viewState.counterItem.charges > 0
-                    ? viewState.isShielded
-                      ? 'Bấm ngay để phá vỡ Khiên Boss (tiêu hao 1 cuộn)!'
-                      : 'Đợi Boss bật Khiên ở Phase 2 rồi sử dụng (dùng 1 lần)'
-                    : 'Chưa có Cuộn Sớ — Hạ quái Ải 4 để nhặt (dùng 1 lần)'
-              }
-              charges={viewState.counterItem.charges}
-              badgeText={
-                !viewState.hasBoss
-                  ? `ĐANG CÓ · x${scrollCharges}`
-                  : viewState.counterItem.charges > 0
-                    ? `PHÁ KHIÊN · x${viewState.counterItem.charges}`
-                    : viewState.counterUnlocked
-                      ? 'ĐÃ DÙNG'
-                      : 'CHƯA CÓ (ẢI 4)'
-              }
-              highlight={
+
+            {!viewState.isDemo && viewState.storyItems.length > 0 ? (
+              <View style={styles.itemList}>
+                {viewState.storyItems.map((item) => {
+                  const canTrigger = Boolean(item.available) && !inputLocked;
+                  const badge = item.used
+                    ? 'ĐÃ DÙNG'
+                    : !item.owned
+                      ? `CHƯA CÓ (ẢI ${(item.sourceStageIndex ?? 0) + 1})`
+                      : item.available
+                        ? 'DÙNG NGAY · x1'
+                        : 'CHỜ ĐIỀU KIỆN';
+                  return (
+                    <SpecialItemButton
+                      key={item.id}
+                      name={item.name}
+                      description={item.description}
+                      icon={item.icon}
+                      charges={item.charges}
+                      badgeText={badge}
+                      highlight={Boolean(item.available)}
+                      disabled={!canTrigger}
+                      onPress={() => onUseStoryItem(item.id)}
+                    />
+                  );
+                })}
+              </View>
+            ) : (
+              <>
+                <SpecialItemButton
+                  name={viewState.counterItem.name}
+                  description={
+                    !viewState.hasBoss
+                      ? `Đang giữ: ${scrollCharges} cuộn · Hạ hết quái Ải 4 để nhặt thêm Cuộn Sớ phá khiên Ải 5`
+                      : viewState.counterItem.charges > 0
+                        ? viewState.isShielded
+                          ? 'Bấm ngay để phá vỡ Khiên Boss (tiêu hao 1 cuộn)!'
+                          : 'Đợi Boss bật Khiên ở Phase 2 rồi sử dụng (dùng 1 lần)'
+                        : 'Chưa có Cuộn Sớ — Hạ quái Ải 4 để nhặt (dùng 1 lần)'
+                  }
+                  charges={viewState.counterItem.charges}
+                  badgeText={
+                    !viewState.hasBoss
+                      ? `ĐANG CÓ · x${scrollCharges}`
+                      : viewState.counterItem.charges > 0
+                        ? `PHÁ KHIÊN · x${viewState.counterItem.charges}`
+                        : viewState.counterUnlocked
+                          ? 'ĐÃ DÙNG'
+                          : 'CHƯA CÓ (ẢI 4)'
+                  }
+                  highlight={
+                    viewState.hasBoss &&
+                    viewState.isShielded &&
+                    viewState.counterItem.charges > 0
+                  }
+                  disabled={
+                    inputLocked ||
+                    !viewState.hasBoss ||
+                    !viewState.isShielded ||
+                    viewState.counterItem.charges <= 0
+                  }
+                  onPress={() => onUseStoryItem(viewState.counterItem.id)}
+                />
+                {viewState.isDemo &&
                 viewState.hasBoss &&
                 viewState.isShielded &&
-                viewState.counterItem.charges > 0
-              }
-              disabled={
-                busy ||
-                !viewState.hasBoss ||
-                !viewState.isShielded ||
-                viewState.counterItem.charges <= 0
-              }
-              onPress={onUseCounterItem}
-            />
-            {viewState.isDemo &&
-            viewState.hasBoss &&
-            viewState.isShielded &&
-            viewState.counterItem.charges === 0 ? (
-              <Button
-                tone="secondary"
-                label="↩ Quay lại Ải 4 săn Cuộn Sớ"
-                onPress={() => startDemoStage(3)}
-                disabled={busy}
-              />
-            ) : null}
+                viewState.counterItem.charges === 0 ? (
+                  <Button
+                    tone="secondary"
+                    label="↩ Quay lại Ải 4 săn Cuộn Sớ"
+                    onPress={() => startDemoStage(3)}
+                    disabled={inputLocked}
+                  />
+                ) : null}
+              </>
+            )}
           </Panel>
         </View>
       ) : (
@@ -1141,34 +1273,54 @@ export function BattleScreen() {
                 ? t('campaign.result.defeat')
                 : t('campaign.result.fled')}
           </AppText>
-          {!viewState.isDemo && rewards ? (
+
+          {isSettlementPending ? (
+            <AppText variant="caption" color={colors.gold}>
+              Đang lưu kết quả trận đấu lên hệ thống...
+            </AppText>
+          ) : isSettlementUnconfirmed ? (
+            <AppText variant="caption" color={colors.danger}>
+              ⚠️ Chưa xác nhận được trạng thái lưu — vui lòng không đánh lại ngay trước khi kiểm tra lại tiến độ.
+            </AppText>
+          ) : null}
+
+          {!viewState.isDemo && !isSettlementPending && !isSettlementUnconfirmed && activeRewards ? (
             <View style={styles.rewards}>
-              {rewards.experience > 0 ? (
+              {activeRewards.experience > 0 ? (
                 <AppText variant="caption">
-                  {t('campaign.result.exp', { value: String(rewards.experience) })}
+                  {t('campaign.result.exp', { value: String(activeRewards.experience) })}
                 </AppText>
               ) : null}
-              {rewards.gold > 0 ? (
+              {activeRewards.gold > 0 ? (
                 <AppText variant="caption">
-                  {t('campaign.result.gold', { value: String(rewards.gold) })}
+                  {t('campaign.result.gold', { value: String(activeRewards.gold) })}
                 </AppText>
               ) : null}
-              {rewards.goldLost > 0 ? (
+              {activeRewards.goldLost > 0 ? (
                 <AppText variant="caption">
-                  {t('campaign.result.goldLost', { value: String(rewards.goldLost) })}
+                  {t('campaign.result.goldLost', { value: String(activeRewards.goldLost) })}
                 </AppText>
               ) : null}
-              {rewards.lootItemId ? (
+              {activeRewards.lootItemId ? (
                 <AppText variant="caption">
                   {t('campaign.result.loot', {
-                    item: t(`items.${rewards.lootItemId}.name`, {
-                      defaultValue: rewards.lootItemId,
+                    item: t(`items.${activeRewards.lootItemId}.name`, {
+                      defaultValue: activeRewards.lootItemId,
                     }),
                   })}
                 </AppText>
               ) : null}
+              {earnedStoryItems.map((itemId) => {
+                const meta = storyItemMeta(itemId, itemId === 'ch1-shield-counter' ? 'break-shield' : 'suppress-enrage');
+                return (
+                  <AppText key={itemId} variant="caption" color={colors.goldBright}>
+                    🎁 Nhận vật phẩm cốt truyện: {meta.name}
+                  </AppText>
+                );
+              })}
             </View>
           ) : null}
+
           <View style={styles.emptyActions}>
             {showStage4Drop ? (
               <Button
@@ -1195,10 +1347,12 @@ export function BattleScreen() {
             ) : null}
             {!viewState.isDemo &&
             viewState.outcome === 'victory' &&
+            !isSettlementPending &&
+            !isSettlementUnconfirmed &&
             battle &&
             battle.stageIndex < CHAPTER_1_STAGE_COUNT - 1 ? (
               <Button
-                label={busy ? t('campaign.opening') : t('campaign.fightNext')}
+                label={inputLocked ? t('campaign.opening') : t('campaign.fightNext')}
                 onPress={async () => {
                   setBusy(true);
                   setError(null);
@@ -1210,7 +1364,7 @@ export function BattleScreen() {
                     setBusy(false);
                   }
                 }}
-                disabled={busy}
+                disabled={inputLocked}
               />
             ) : null}
             {viewState.isDemo ? (
@@ -1313,6 +1467,9 @@ const styles = StyleSheet.create({
     flex: 2,
     minWidth: 0,
     justifyContent: 'space-between',
+  },
+  itemList: {
+    gap: spacing.sm,
   },
   skillPickRow: {
     flexDirection: 'row',

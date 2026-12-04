@@ -34,6 +34,7 @@ interface BossArenaProps {
   cultistAnim: CultistAnimationKey;
   heroAnim: KnightAnimationKey;
   phase: BossPhase;
+  isDarkMap?: boolean;
   isShielded: boolean;
   bossAnim: BossAnimationKey;
   activeVfx: BossVfxKey | null;
@@ -81,6 +82,7 @@ export function BossArena({
   cultistAnim,
   heroAnim,
   phase,
+  isDarkMap,
   isShielded,
   bossAnim,
   activeVfx,
@@ -119,9 +121,10 @@ export function BossArena({
   const floatOpacity = useSharedValue(0);
 
   useEffect(() => {
-    const darkMap = hasBoss && (phase === 3 || phase === 'transition_p3');
+    const darkMap =
+      hasBoss && (isDarkMap !== undefined ? isDarkMap : phase === 3 || phase === 'transition_p3');
     phase2MapOpacity.value = withTiming(darkMap ? 1 : 0, { duration: 500 });
-  }, [hasBoss, phase, phase2MapOpacity]);
+  }, [hasBoss, isDarkMap, phase, phase2MapOpacity]);
 
   useEffect(() => {
     if (shakeKey === 0 || reducedMotion) {

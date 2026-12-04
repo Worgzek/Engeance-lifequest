@@ -22,9 +22,11 @@ interface BossHudProps {
   phase: BossPhase;
   hasBoss: boolean;
   isShielded: boolean;
+  enrageState?: 'inactive' | 'active' | 'suppressed';
   counterUnlocked: boolean;
   cultistAlive: number;
   cultistTotal: number;
+  isDemo?: boolean;
 }
 
 const WEB_PIXEL_STYLE =
@@ -45,9 +47,11 @@ export function BossHud({
   phase,
   hasBoss,
   isShielded,
+  enrageState = 'inactive',
   counterUnlocked,
   cultistAlive,
   cultistTotal,
+  isDemo = false,
 }: BossHudProps) {
   const ratio = maxHp <= 0 ? 0 : Math.max(0, Math.min(1, hp / maxHp));
   const reducedMotion = useReducedMotion();
@@ -64,7 +68,7 @@ export function BossHud({
       badgePulse.value = 1;
       return;
     }
-    if (isShielded) {
+    if (isShielded || enrageState === 'active') {
       badgePulse.value = withRepeat(
         withSequence(withTiming(0.76, { duration: 600 }), withTiming(1, { duration: 600 })),
         -1,
@@ -73,7 +77,7 @@ export function BossHud({
     } else {
       badgePulse.value = withTiming(1, { duration: 200 });
     }
-  }, [badgePulse, isShielded, reducedMotion]);
+  }, [badgePulse, isShielded, enrageState, reducedMotion]);
 
   const maskAnimatedStyle = useAnimatedStyle(() => ({
     width: `${missingRatio.value * FILL_WIDTH_PCT}%`,
@@ -83,19 +87,44 @@ export function BossHud({
     opacity: badgePulse.value,
   }));
 
+  const isEnragedPhase = !isDemo && (phase === 2 || phase === 'transition_p2');
   const phaseText = !hasBoss
     ? `QUÁI MINI · CÒN ${cultistAlive}/${cultistTotal} TÍN ĐỒ`
-    : phase === 3
-      ? 'PHASE 3 · CUỒNG NỘ HỎA NGỤC (ĐÃ VỠ KHIÊN)'
-      : phase === 'transition_p3'
-        ? 'CHUYỂN PHASE 3...'
-        : phase === 2
-          ? 'PHASE 2 · HỘ THUẪN CỔ ĐANG BẬT'
-          : phase === 'transition_p2'
-            ? 'CHUYỂN PHASE 2...'
-            : 'PHASE 1 · BÌNH THƯỜNG (CHƯA CÓ KHIÊN)';
+    : !isDemo
+      ? isEnragedPhase
+        ? enrageState === 'suppressed'
+          ? 'PHASE 2 · CUỒNG NỘ ĐÃ BỊ KIỀM CHẾ'
+          : 'PHASE 2 · BOSS CUỒNG NỘ'
+        : isShielded
+          ? 'PHASE 1 · HỘ THUẪN CỔ ĐANG BẬT'
+          : 'PHASE 1 · KHIÊN ĐÃ VỠ'
+      : phase === 3
+        ? 'PHASE 3 · CUỒNG NỘ HỎA NGỤC (ĐÃ VỠ KHIÊN)'
+        : phase === 'transition_p3'
+          ? 'CHUYỂN PHASE 3...'
+          : phase === 2
+            ? 'PHASE 2 · HỘ THUẪN CỔ ĐANG BẬT'
+            : phase === 'transition_p2'
+              ? 'CHUYỂN PHASE 2...'
+              : 'PHASE 1 · BÌNH THƯỜNG';
 
   const getBossStatusText = (): string | null => {
+    if (!isDemo) {
+      if (isShielded) {
+        return '🛡️ Khiên hấp thụ 50% sát thương · Dùng vật phẩm khắc chế để phá khiên!';
+      }
+      if (enrageState === 'active') {
+        return '🔥 Boss đã nổi cuồng nộ (+5 ATK)! Dùng vật phẩm để kiềm chế!';
+      }
+      if (enrageState === 'suppressed') {
+        return '🧊 Cuồng nộ đã bị kiềm chế — Hãy dứt điểm Boss!';
+      }
+      if (phase === 1 && !isShielded) {
+        return '💥 Khiên đã vỡ! Sát thương gây ra tối đa!';
+      }
+      return null;
+    }
+
     if (phase === 1 || phase === 'transition_p2') {
       return null;
     }
@@ -109,6 +138,7 @@ export function BossHud({
   };
 
   const statusText = hasBoss ? getBossStatusText() : null;
+  const isDangerHeader = isDemo ? phase === 3 : isEnragedPhase && enrageState === 'active';
 
   return (
     <View style={styles.wrapper}>
@@ -117,7 +147,7 @@ export function BossHud({
           <AppText variant="heading" color={colors.ivory}>
             {bossName}
           </AppText>
-          <AppText variant="caption" color={phase === 3 ? colors.danger : colors.gold}>
+          <AppText variant="caption" color={isDangerHeader ? colors.danger : colors.gold}>
             {phaseText}
           </AppText>
         </View>
@@ -174,7 +204,7 @@ export function BossHud({
               ? counterUnlocked
                 ? styles.shieldUnlockReady
                 : styles.shieldActive
-              : phase === 3
+              : enrageState === 'active' || phase === 3
                 ? styles.shieldBroken
                 : styles.phaseNormal,
             badgeAnimatedStyle,
