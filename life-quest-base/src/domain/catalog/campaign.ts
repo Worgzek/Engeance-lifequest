@@ -1,6 +1,11 @@
-import { CAMPAIGN_CHAPTER_STAGE_COUNTS, CHAPTER_ONE_BOSS_TUNING } from '@/domain/rules';
-import { campaignBossConfigSchema } from '@/domain/schemas';
-import type { CampaignBossConfig, CampaignChapter, CampaignStage } from '@/domain/types';
+import {
+  CAMPAIGN_CHAPTER_STAGE_COUNTS,
+  CHAPTER_ONE_BOSS_TUNING,
+  CHAPTER_TWO_BOSS_TUNING,
+  CHAPTER_TWO_ENEMY_TUNING,
+} from '@/domain/rules';
+import { campaignBossConfigSchema, campaignTempleBossConfigSchema } from '@/domain/schemas';
+import type { CampaignChapter, CampaignShieldBossConfig, CampaignStage, CampaignTempleBossConfig } from '@/domain/types';
 
 const CHAPTER_META = [
   { id: 'campaign-ashwood', enemyPrefix: 'ash' },
@@ -14,7 +19,7 @@ const ENEMY_KEYS = ['wolf', 'bandit', 'shade', 'brute', 'wisp', 'scout', 'guard'
 
 const chapterOneBossStageIndex = CAMPAIGN_CHAPTER_STAGE_COUNTS[0] - 1;
 const { maxHp, attack, defense, ...bossRules } = CHAPTER_ONE_BOSS_TUNING;
-const chapterOneBoss: CampaignBossConfig = campaignBossConfigSchema.refine(
+const chapterOneBoss: CampaignShieldBossConfig = campaignBossConfigSchema.refine(
   ({ storyItems }) => storyItems.every(({ sourceStageIndex }) => sourceStageIndex < chapterOneBossStageIndex),
   'Story items must be earned in a stage before the Boss.',
 ).parse({
@@ -26,6 +31,52 @@ const chapterOneBoss: CampaignBossConfig = campaignBossConfigSchema.refine(
     { id: 'ch1-enrage-counter', sourceStageIndex: 3, effect: 'suppress-enrage' },
   ],
 });
+
+const chapterTwoBossStageIndex = CAMPAIGN_CHAPTER_STAGE_COUNTS[1] - 1;
+const { enemy: templeBossStats, ...templeBossRules } = CHAPTER_TWO_BOSS_TUNING;
+const chapterTwoBoss: CampaignTempleBossConfig = campaignTempleBossConfigSchema.refine(
+  ({ storyItems }) => storyItems.every(({ sourceStageIndex }) => sourceStageIndex < chapterTwoBossStageIndex),
+  'Story items must be earned in a stage before the Boss.',
+).parse({
+  mechanic: 'poison-quicksand',
+  ...templeBossRules,
+  storyItems: [
+    { id: 'ch2-leather-pouch', sourceStageIndex: 4, effect: 'cleanse-poison' },
+    { id: 'ch2-golden-key', sourceStageIndex: 8, effect: 'unlock-entry' },
+  ],
+});
+
+type StageOverride = Pick<CampaignStage, 'boss' | 'encounterKey' | 'mapKey'> &
+  { enemy: Partial<CampaignStage['enemy']> };
+
+function chapterTwoStage(
+  encounterKey: NonNullable<CampaignStage['encounterKey']>,
+  [maxHp, attack, defense]: readonly [number, number, number],
+): StageOverride {
+  return {
+    encounterKey,
+    mapKey: encounterKey === 'temple_boss' ? 'ancient_temple' : 'desert',
+    enemy: { nameKey: `campaign.enemies.${encounterKey}`, maxHp, attack, defense },
+  };
+}
+
+const STAGE_OVERRIDES: Partial<Record<number, Partial<Record<number, StageOverride>>>> = {
+  1: {
+    [chapterOneBossStageIndex]: { enemy: { maxHp, attack, defense }, boss: chapterOneBoss },
+  },
+  2: {
+    0: chapterTwoStage('mummy', CHAPTER_TWO_ENEMY_TUNING[0]),
+    1: chapterTwoStage('mummy', CHAPTER_TWO_ENEMY_TUNING[1]),
+    2: chapterTwoStage('scorpion', CHAPTER_TWO_ENEMY_TUNING[2]),
+    3: chapterTwoStage('mummy', CHAPTER_TWO_ENEMY_TUNING[3]),
+    4: chapterTwoStage('elite_scorpion', CHAPTER_TWO_ENEMY_TUNING[4]),
+    5: chapterTwoStage('mummy', CHAPTER_TWO_ENEMY_TUNING[5]),
+    6: chapterTwoStage('scorpion', CHAPTER_TWO_ENEMY_TUNING[6]),
+    7: chapterTwoStage('scorpion', CHAPTER_TWO_ENEMY_TUNING[7]),
+    8: chapterTwoStage('temple_guardian_mummy', CHAPTER_TWO_ENEMY_TUNING[8]),
+    [chapterTwoBossStageIndex]: { ...chapterTwoStage('temple_boss', templeBossStats), boss: chapterTwoBoss },
+  },
+};
 
 function stageRewards(chapterIndex: number, stageIndex: number): Pick<
   CampaignStage,
@@ -44,7 +95,8 @@ function buildStage(chapterIndex: number, stageIndex: number, enemyPrefix: strin
   const scale = chapterIndex * 4 + stageIndex;
   const enemyKey = ENEMY_KEYS[stageIndex % ENEMY_KEYS.length]!;
   const rewards = stageRewards(chapterIndex, stageIndex);
-  const stage: CampaignStage = {
+  const { enemy, ...stageOverrides } = STAGE_OVERRIDES[chapterIndex]?.[stageIndex] ?? {};
+  return {
     id: `campaign-ch${chapterIndex}-st${stageIndex + 1}`,
     chapterIndex,
     stageIndex,
@@ -53,13 +105,11 @@ function buildStage(chapterIndex: number, stageIndex: number, enemyPrefix: strin
       maxHp: 28 + scale * 7,
       attack: 5 + scale * 2,
       defense: 2 + Math.floor(scale * 0.8),
+      ...enemy,
     },
     ...rewards,
+    ...stageOverrides,
   };
-  if (chapterIndex === 1 && stageIndex === chapterOneBossStageIndex) {
-    return { ...stage, enemy: { ...stage.enemy, maxHp, attack, defense }, boss: chapterOneBoss };
-  }
-  return stage;
 }
 
 function buildChapter(chapterIndex: number): CampaignChapter {
@@ -86,6 +136,15 @@ export function findCampaignChapter(index: number): CampaignChapter | null {
 export function findCampaignStage(chapterIndex: number, stageIndex: number): CampaignStage | null {
   const chapter = findCampaignChapter(chapterIndex);
   return chapter?.stages[stageIndex] ?? null;
+}
+
+export function findCampaignBossStage(chapterIndex: number): CampaignStage | null {
+  return findCampaignChapter(chapterIndex)?.stages.find((stage) => stage.boss) ?? null;
+}
+
+export function getCampaignStageStoryItems({ chapterIndex, stageIndex }: CampaignStage) {
+  const items = findCampaignBossStage(chapterIndex)?.boss?.storyItems ?? [];
+  return items.filter((item) => item.sourceStageIndex === stageIndex);
 }
 
 export function campaignStageCount(chapterIndex: number): number {

@@ -195,6 +195,38 @@ Saved clears of stages 2 and 4 grant the shield and enrage counters, respectivel
 
 The finale keeps its existing rewards. Victory grants 7 EXP, 3 base gold, and a 15% chance of unowned equipment when an eligible item exists. Adventure passives can add victory gold. Defeat deducts up to 18 gold, capped by the current balance. Escape leaves campaign progress and rewards unchanged. Real-life quests retain their existing EXP and gold rules.
 
+### Chapter 2 Desert and Ancient Temple
+
+| Stage | Encounter | HP | ATK | DEF |
+| --- | --- | ---: | ---: | ---: |
+| 1 | Mummy | 74 | 13 | 7 |
+| 2 | Mummy | 80 | 14 | 8 |
+| 3 | Scorpion | 78 | 15 | 7 |
+| 4 | Mummy | 88 | 14 | 9 |
+| 5 | Elite Scorpion | 100 | 17 | 8 |
+| 6 | Mummy | 98 | 15 | 9 |
+| 7 | Scorpion | 96 | 16 | 8 |
+| 8 | Scorpion | 104 | 17 | 9 |
+| 9 | Temple Guardian Mummy | 120 | 18 | 10 |
+| 10 | Ancient Temple Boss | 180 | 18 | 10 |
+
+Stages 1–9 take place in the Desert. Stage 10 takes place in the Ancient Temple. Confirmed clears of
+stages 5 and 9 grant the Leather Pouch and Golden Key, respectively. Ownership comes from saved
+progress, including existing saves that already passed the source stages. The Golden Key permits
+entry and stays owned. The Leather Pouch clears active Poison once per battle, spends a turn,
+and allows retaliation.
+
+- Phase 1 applies Poison on every third counterattack that the player survives. Poison deals 3 HP
+  on each of the next two continuing turns, before retaliation. A failed Run counts. The antidote
+  clears Poison before its tick, and an existing Poison can finish ticking after the phase change.
+- At 50% HP or less, a surviving Boss enters phase 2. That action's retaliation is the first in
+  phase 2. Every second counterattack that the player survives applies or refreshes one Quicksand
+  charge. The next valid Skill deals 75% of its rolled damage, rounded down to a minimum of 1.
+  Normal Attacks and rejected Skills leave the charge in place.
+- A killing player hit or successful Run ends the battle before further ticks or counterattacks.
+  Victory advances the cursor, and stage 10 opens Chapter 3. Defeat keeps the cursor and applies
+  the existing gold loss. Escape leaves the save unchanged.
+
 ## What the rules refuse
 
 - Negative experience, gold, or attributes

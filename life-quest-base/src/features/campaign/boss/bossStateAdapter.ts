@@ -128,6 +128,19 @@ export function storyItemMeta(
   dropLabel: string;
   icon: 'scroll' | 'pouch';
 } {
+  if (effect === 'cleanse-poison' || effect === 'unlock-entry') {
+    const antidote = effect === 'cleanse-poison';
+    const key = antidote ? 'campaign.chapterTwoItems.pouch' : 'campaign.chapterTwoItems.key';
+    const name = t ? t(`${key}.name`) : antidote ? 'Leather Pouch' : 'Golden Key';
+    return {
+      name,
+      description: t ? t(`${key}.description`) : '',
+      lore: '',
+      weaknessTag: '',
+      dropLabel: name,
+      icon: antidote ? 'pouch' : 'scroll',
+    };
+  }
   if (id === 'ch1-shield-counter' || effect === 'break-shield') {
     return {
       name: t ? t('campaign.boss.items.shieldCounter.name') : 'Cuộn Sớ Phá Khiên',
@@ -184,7 +197,7 @@ export function mapStoryItemsForUi(
   availableIds: ReadonlySet<string>,
   t?: (key: string) => string,
 ): SpecialCounterItem[] {
-  return items.map((item) => {
+  return items.filter((item) => item.effect !== 'unlock-entry').map((item) => {
     const meta = storyItemMeta(item.id, item.effect, t);
     return {
       id: item.id,

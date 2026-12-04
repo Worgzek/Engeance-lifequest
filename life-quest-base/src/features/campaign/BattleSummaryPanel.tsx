@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button, Panel, ProgressBar } from '@/components/ui';
 import { AppText } from '@/components/ui/AppText';
+import { findCampaignStage, getCampaignStageStoryItems } from '@/domain/catalog/campaign';
 import type {
   CampaignBattleRewards,
   CampaignBattleState,
@@ -73,12 +74,18 @@ export function BattleSummaryPanel({
 
   const outcome = battle.outcome;
   const hasBoss = Boolean(battle.boss);
+  const isChapterTwo = battle.chapterIndex === 2;
   const stageNumber = battle.stageIndex + 1;
   const settlement = !isDemo ? summary?.settlement : null;
   const isSettlementPending = settlement === 'pending';
   const isSettlementUnconfirmed = settlement === 'unconfirmed';
   const refreshRequired =
     !isDemo && summary?.settlement === 'confirmed' && Boolean(summary.refreshRequired);
+  const stage = findCampaignStage(battle.chapterIndex, battle.stageIndex);
+  const displayedStoryItemIds = isDemo && stageStoryDrop ? [stageStoryDrop.itemId] : earnedStoryItems;
+  const displayedStoryItems = stage
+    ? getCampaignStageStoryItems(stage).filter(({ id }) => displayedStoryItemIds.includes(id))
+    : [];
 
   const usedRelicCount = battle.boss ? battle.boss.items.filter((i) => i.used).length : 0;
   const totalRelicCount = battle.boss ? battle.boss.items.length : 0;
@@ -101,7 +108,7 @@ export function BattleSummaryPanel({
   };
 
   const getBossChronicle = (): string | null => {
-    if (!battle.boss) {
+    if (!battle.boss || isChapterTwo) {
       return null;
     }
     if (usedRelicCount >= 2) {
@@ -192,7 +199,7 @@ export function BattleSummaryPanel({
   }
 
   if (outcome === 'defeat') {
-    const diagnosis = getDefeatDiagnosis();
+    const diagnosis = isChapterTwo ? null : getDefeatDiagnosis();
     const boss = battle.boss;
     const bossPhaseNum = boss?.phase ?? 1;
     const shieldCountered = boss ? !boss.shieldActive : false;
@@ -218,7 +225,7 @@ export function BattleSummaryPanel({
                 </AppText>
               </View>
               <AppText variant="title" color={colors.ivory}>
-                {hasBoss
+                {hasBoss && !isChapterTwo
                   ? t('campaign.boss.summary.bossDefeatTitle')
                   : t('campaign.boss.summary.stageDefeatTitle', { stage: String(stageNumber) })}
               </AppText>
@@ -261,7 +268,7 @@ export function BattleSummaryPanel({
         </View>
 
         {/* Boss Mechanic Autopsy Checklist */}
-        {boss ? (
+        {boss && !isChapterTwo ? (
           <View style={styles.autopsyGrid}>
             <View
               style={[
@@ -318,18 +325,20 @@ export function BattleSummaryPanel({
         ) : null}
 
         {/* Smart Tactical Diagnosis */}
-        <View style={styles.diagnosisBox}>
-          <AppText variant="label" color={colors.goldBright}>
-            {t('campaign.boss.summary.diagnosisHeader')}
-          </AppText>
-          <AppText variant="caption" color={colors.ivory}>
-            {diagnosis.message}
-          </AppText>
-        </View>
+        {diagnosis ? (
+          <View style={styles.diagnosisBox}>
+            <AppText variant="label" color={colors.goldBright}>
+              {t('campaign.boss.summary.diagnosisHeader')}
+            </AppText>
+            <AppText variant="caption" color={colors.ivory}>
+              {diagnosis.message}
+            </AppText>
+          </View>
+        ) : null}
 
         {/* Actionable Recovery CTAs */}
         <View style={styles.actionsStack}>
-          {diagnosis.missingSourceStage !== null ? (
+          {diagnosis?.missingSourceStage != null ? (
             <Button
               label={t('campaign.boss.summary.goCollectRelicCta', {
                 stage: String(diagnosis.missingSourceStage + 1),
@@ -340,7 +349,7 @@ export function BattleSummaryPanel({
           ) : null}
           {isDemo ? (
             <Button
-              tone={diagnosis.missingSourceStage !== null ? 'secondary' : 'primary'}
+              tone={diagnosis?.missingSourceStage != null ? 'secondary' : 'primary'}
               label={t('campaign.boss.combat.replayCurrentBtn')}
               onPress={onReplayCurrentDemoStage}
               disabled={inputLocked}
@@ -381,15 +390,17 @@ export function BattleSummaryPanel({
             <View style={styles.badgeWrapVictory}>
               <AppText variant="label" color={colors.ink}>
                 🏆{' '}
-                {hasBoss
+                {hasBoss && !isChapterTwo
                   ? t('campaign.boss.summary.bossVictoryBadge')
                   : t('campaign.boss.summary.stageVictoryBadge', { stage: String(stageNumber) })}
               </AppText>
             </View>
             <AppText variant="title" color={colors.goldBright}>
-              {hasBoss
-                ? t('campaign.boss.summary.bossVictoryTitle')
-                : t('campaign.boss.summary.stageVictoryTitle')}
+              {isChapterTwo
+                ? t('campaign.result.victory')
+                : hasBoss
+                  ? t('campaign.boss.summary.bossVictoryTitle')
+                  : t('campaign.boss.summary.stageVictoryTitle')}
             </AppText>
           </View>
           <PixelSprite frames={KNIGHT_ANIMATIONS.idle} scale={1.15} fps={6} loop />
@@ -406,7 +417,7 @@ export function BattleSummaryPanel({
             {battle.turn}
           </AppText>
         </View>
-        {hasBoss ? (
+        {hasBoss && !isChapterTwo ? (
           <View style={styles.metricTile}>
             <AppText variant="caption" color={colors.parchmentDim}>
               {t('campaign.boss.summary.statRelicsUsed')}
@@ -427,14 +438,16 @@ export function BattleSummaryPanel({
       </View>
 
       {/* Unlocked Story Fragment */}
-      <View style={styles.storyFragmentBox}>
-        <AppText variant="label" color={colors.gold}>
-          {t('campaign.boss.summary.storyUnlockedHeader')}
-        </AppText>
-        <AppText variant="caption" color={colors.parchment} style={styles.italicCopy}>
-          “{getVictoryStoryFragment()}”
-        </AppText>
-      </View>
+      {!isChapterTwo ? (
+        <View style={styles.storyFragmentBox}>
+          <AppText variant="label" color={colors.gold}>
+            {t('campaign.boss.summary.storyUnlockedHeader')}
+          </AppText>
+          <AppText variant="caption" color={colors.parchment} style={styles.italicCopy}>
+            “{getVictoryStoryFragment()}”
+          </AppText>
+        </View>
+      ) : null}
 
       {/* Controlled Boss Battle Chronicle */}
       {chronicle ? (
@@ -449,41 +462,37 @@ export function BattleSummaryPanel({
       ) : null}
 
       {/* Newly Earned Story Relic Showcase (Real Mode OR Stage 2/4 Demo Drop) */}
-      {(!isSettlementPending && !isSettlementUnconfirmed && earnedStoryItems.length > 0) ||
-      (isDemo && stageStoryDrop) ? (
+      {!isSettlementPending && !isSettlementUnconfirmed && displayedStoryItems.length > 0 ? (
         <View style={styles.earnedRelicCard}>
           <AppText variant="label" color={colors.goldBright}>
             {t('campaign.boss.summary.earnedRelicHeader')}
           </AppText>
-          {(isDemo && stageStoryDrop
-            ? [stageStoryDrop.itemId]
-            : earnedStoryItems
-          ).map((itemId) => {
-            const meta = storyItemMeta(
-              itemId,
-              itemId === 'ch1-shield-counter' ? 'break-shield' : 'suppress-enrage',
-              t,
-            );
+          {displayedStoryItems.map(({ id, effect }) => {
+            const meta = storyItemMeta(id, effect, t);
             return (
-              <View key={itemId} style={styles.earnedRelicRow}>
-                <View style={styles.earnedRelicSocket}>
-                  <Image
-                    source={
-                      meta.icon === 'pouch'
-                        ? BOSS_UI_ASSETS.lootPouch
-                        : BOSS_UI_ASSETS.counterScroll
-                    }
-                    resizeMode="contain"
-                    style={[styles.earnedRelicImg, WEB_PIXEL_STYLE]}
-                  />
-                </View>
+              <View key={id} style={styles.earnedRelicRow}>
+                {effect !== 'unlock-entry' ? (
+                  <View style={styles.earnedRelicSocket}>
+                    <Image
+                      source={
+                        meta.icon === 'pouch'
+                          ? BOSS_UI_ASSETS.lootPouch
+                          : BOSS_UI_ASSETS.counterScroll
+                      }
+                      resizeMode="contain"
+                      style={[styles.earnedRelicImg, WEB_PIXEL_STYLE]}
+                    />
+                  </View>
+                ) : null}
                 <View style={styles.earnedRelicCopy}>
                   <AppText variant="heading" color={colors.ivory}>
                     {meta.name}
                   </AppText>
-                  <AppText variant="caption" color={colors.goldBright}>
-                    {meta.weaknessTag}
-                  </AppText>
+                  {meta.weaknessTag ? (
+                    <AppText variant="caption" color={colors.goldBright}>
+                      {meta.weaknessTag}
+                    </AppText>
+                  ) : null}
                   <AppText variant="caption" color={colors.parchment}>
                     {meta.description}
                   </AppText>
@@ -510,7 +519,7 @@ export function BattleSummaryPanel({
           <AppText variant="caption" color={colors.parchmentDim}>
             {t('campaign.boss.summary.demoRewardsTag')}
           </AppText>
-          {hasBoss ? (
+          {hasBoss && !isChapterTwo ? (
             <AppText variant="caption" color={colors.gold}>
               {t('campaign.boss.summary.balanceProof')}
             </AppText>
@@ -548,7 +557,7 @@ export function BattleSummaryPanel({
               </View>
             ) : null}
           </View>
-          {hasBoss ? (
+          {hasBoss && !isChapterTwo ? (
             <AppText variant="caption" color={colors.parchmentDim}>
               {t('campaign.boss.summary.balanceProof')}
             </AppText>
