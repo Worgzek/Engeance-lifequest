@@ -1,5 +1,7 @@
 import type { ImageSourcePropType } from 'react-native';
 
+import { CH2_BOSS_VFX } from '@/features/campaign/boss/chapter2Assets';
+
 export interface SpriteFrame {
   readonly source: ImageSourcePropType;
   readonly width: number;
@@ -191,6 +193,10 @@ export const BOSS_VFX_ANIMATIONS = {
       height: 101,
     },
   ],
+  venom_droplet: CH2_BOSS_VFX.venomDroplet,
+  quicksand_pool: CH2_BOSS_VFX.quicksandPool,
+  sand_slash: CH2_BOSS_VFX.sandSlash,
+  death_explosion: CH2_BOSS_VFX.deathExplosion,
 } as const satisfies Record<string, readonly SpriteFrame[]>;
 
 export const CULTIST_ANIMATIONS = {

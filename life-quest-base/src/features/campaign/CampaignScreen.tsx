@@ -11,7 +11,9 @@ import { CAMPAIGN_CHAPTERS, campaignStageCount } from '@/domain/catalog/campaign
 import { DomainError } from '@/domain/errors';
 import { defaultCampaignProgress, nextPlayableStage } from '@/domain/services/combatService';
 import { BossPreparationCard } from '@/features/campaign/BossPreparationCard';
-import { Chapter2Arena } from '@/features/campaign/boss/Chapter2Arena';
+import { ChapterTwoRoadCard } from '@/features/campaign/ChapterTwoRoadCard';
+import { StoryPaintingPanel } from '@/features/campaign/StoryPaintingPanel';
+import { getUnlockedPaintingChapters } from '@/features/campaign/story/paintingAssets';
 import { loadCampaignProgress } from '@/game/commands/loadCampaignProgress';
 import { startCampaignBattle } from '@/game/commands/startCampaignBattle';
 import { useLayoutMode } from '@/layout/useLayoutMode';
@@ -25,6 +27,7 @@ export function CampaignScreen() {
   const { mode } = useLayoutMode();
   const player = usePlayerStore((state) => state.player);
   const progress = useCampaignStore((state) => state.progress);
+  const demoUnlockedFragments = useCampaignStore((state) => state.demoUnlockedFragments);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,12 +50,12 @@ export function CampaignScreen() {
   }
 
   const effectiveProgress = progress ?? defaultCampaignProgress(player.id, '');
-  const [ch2DemoOpen, setCh2DemoOpen] = useState(false);
 
   const chapterIndex = effectiveProgress.chapterIndex;
   const stagesCleared = effectiveProgress.stagesCleared;
   const stageTotal = campaignStageCount(chapterIndex);
   const finished = Boolean(progress) && nextPlayableStage(progress!) === null;
+  const unlockedPaintingChapters = getUnlockedPaintingChapters(chapterIndex, demoUnlockedFragments);
 
   const onFight = async () => {
     setBusy(true);
@@ -74,7 +77,9 @@ export function CampaignScreen() {
   // On Chapter 1, BossPreparationCard IS the primary hero experience (no redundant plain text box above it!)
   const currentRoad = (
     <View style={styles.mainStack}>
-      {chapterIndex > 1 ? (
+      <StoryPaintingPanel unlockedChapters={unlockedPaintingChapters} />
+
+      {chapterIndex > 2 ? (
         <Panel style={styles.panel}>
           <SectionHeader title={t('campaign.currentRoad')} />
           <AppText variant="heading">{t(`campaign.chapters.${chapterIndex}.title`)}</AppText>
@@ -112,18 +117,52 @@ export function CampaignScreen() {
         </Panel>
       ) : null}
 
+      {chapterIndex >= 2 ? (
+        <ChapterTwoRoadCard
+          progress={effectiveProgress}
+          busy={busy}
+          onFightCurrent={() => {
+            if (chapterIndex === 2) {
+              void onFight();
+            } else {
+              router.push('/campaign/battle?replayStage=0&chapter=2');
+            }
+          }}
+          onReplayStage={(stageIdx, unlockedCap) => {
+            router.push(
+              `/campaign/battle?replayStage=${stageIdx}&unlocked=${unlockedCap}&chapter=2`,
+            );
+          }}
+          onReplayChapter={() => {
+            router.push('/campaign/battle?replayStage=0&chapter=2');
+          }}
+        />
+      ) : null}
+
       <BossPreparationCard
-        progress={effectiveProgress}
+        progress={
+          chapterIndex === 1
+            ? effectiveProgress
+            : {
+                ...effectiveProgress,
+                chapterIndex: 1,
+                stagesCleared: CAMPAIGN_CHAPTERS[0]!.stageCount,
+              }
+        }
         busy={busy}
         variant="road"
         onFightCurrent={() => {
-          void onFight();
+          if (chapterIndex === 1) {
+            void onFight();
+          } else {
+            router.push('/campaign/battle?replayStage=0&chapter=1');
+          }
         }}
         onOpenBossGatePreview={() => {
           router.push('/campaign/battle?replayStage=4&unlocked=4&preBattle=1');
         }}
         onReplayStage={(stageIdx, unlockedCap) => {
-          router.push(`/campaign/battle?replayStage=${stageIdx}&unlocked=${unlockedCap}`);
+          router.push(`/campaign/battle?replayStage=${stageIdx}&unlocked=${unlockedCap}&chapter=1`);
         }}
         onPracticeBossWithoutRelics={() => {
           router.push('/campaign/battle?replayStage=4&unlocked=4&noRelics=1&preBattle=1');
@@ -172,16 +211,53 @@ export function CampaignScreen() {
                       ? ` · ${t('campaign.locked')}`
                       : ''}
               </AppText>
-              {chapter.index === 2 ? (
+              {chapter.index === 1 ? (
+                <View style={{ marginTop: spacing.xs }}>
+                  <Button
+                    tone="secondary"
+                    label={t('campaign.replayChapterBtn', {
+                      chapter: '1',
+                      count: String(chapter.stageCount),
+                    })}
+                    onPress={() => router.push('/campaign/battle?replayStage=0&chapter=1')}
+                  />
+                </View>
+              ) : null}
+              {chapter.index === 2 || chapter.index === 3 ? (
                 <View style={{ marginTop: spacing.xs }}>
                   {locked ? (
                     <AppText variant="caption" color={colors.faint}>
-                      Hoàn thành Chương {chapter.index - 1} để mở khóa
+                      {t('campaign.unlockChapterHint', {
+                        chapter: String(chapter.index - 1),
+                      })}
                     </AppText>
                   ) : (
                     <Button
-                      label="Thử nghiệm Chương 2"
-                      onPress={() => setCh2DemoOpen(true)}
+                      tone={active && !done ? 'primary' : 'secondary'}
+                      label={
+                        done
+                          ? t('campaign.replayChapterBtn', {
+                              chapter: String(chapter.index),
+                              count: String(chapter.stageCount),
+                            })
+                          : active
+                            ? t('campaign.continueChapterBtn', {
+                                chapter: String(chapter.index),
+                                stage: String(stagesCleared + 1),
+                                count: String(chapter.stageCount),
+                              })
+                            : t('campaign.playChapterBtn', {
+                                chapter: String(chapter.index),
+                                count: String(chapter.stageCount),
+                              })
+                      }
+                      onPress={() => {
+                        if (active && !done) {
+                          void onFight();
+                        } else {
+                          router.push(`/campaign/battle?replayStage=0&chapter=${chapter.index}`);
+                        }
+                      }}
                     />
                   )}
                 </View>
@@ -200,11 +276,7 @@ export function CampaignScreen() {
         title={t('campaign.title')}
         subtitle={t('campaign.subtitle')}
       />
-      {ch2DemoOpen ? (
-        <Chapter2Arena onExit={() => setCh2DemoOpen(false)} />
-      ) : (
-        <ResponsiveColumns main={currentRoad} aside={chapters} />
-      )}
+      <ResponsiveColumns main={currentRoad} aside={chapters} />
     </Screen>
   );
 }

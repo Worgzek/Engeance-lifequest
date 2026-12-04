@@ -3,7 +3,11 @@ import { useTranslation } from 'react-i18next';
 
 import { Button, Panel, ProgressBar } from '@/components/ui';
 import { AppText } from '@/components/ui/AppText';
-import { findCampaignStage, getCampaignStageStoryItems } from '@/domain/catalog/campaign';
+import {
+  campaignStageCount,
+  findCampaignStage,
+  getCampaignStageStoryItems,
+} from '@/domain/catalog/campaign';
 import type {
   CampaignBattleRewards,
   CampaignBattleState,
@@ -16,11 +20,22 @@ import {
   KNIGHT_ANIMATIONS,
 } from '@/features/campaign/boss/bossAssets';
 import {
+  CH2_BOSS_ANIMATIONS,
+  CH2_MAP_ASSETS,
+  CH2_UI_ASSETS,
+} from '@/features/campaign/boss/chapter2Assets';
+import { CHAPTER_2_STAGE_COUNT } from '@/features/campaign/boss/chapter2Config';
+import {
   CHAPTER_1_STAGE_COUNT,
-  getChapter1CultistCount,
+  getStageEnemyCount,
   storyItemMeta,
   type DroppedLootView,
 } from '@/features/campaign/boss/bossStateAdapter';
+import { ChapterTwoRoadPath } from '@/features/campaign/ChapterTwoRoadPath';
+import {
+  PAINTING_ASSETS,
+  PAINTING_ASPECT_RATIO,
+} from '@/features/campaign/story/paintingAssets';
 import { PixelSprite } from '@/features/campaign/boss/PixelSprite';
 import { colors, radius, spacing } from '@/theme';
 
@@ -40,6 +55,7 @@ interface BattleSummaryPanelProps {
   onNextDemoStage: () => void;
   onFightNextRealStage: () => void;
   onReplayCurrentDemoStage: () => void;
+  onReplayChapter?: () => void;
   onReplaySourceStageForRelic: (sourceStageIndex: number) => void;
   onGoQuests: () => void;
   onReturnToRoad: () => void;
@@ -66,6 +82,7 @@ export function BattleSummaryPanel({
   onNextDemoStage,
   onFightNextRealStage,
   onReplayCurrentDemoStage,
+  onReplayChapter,
   onReplaySourceStageForRelic,
   onGoQuests,
   onReturnToRoad,
@@ -75,13 +92,24 @@ export function BattleSummaryPanel({
   const outcome = battle.outcome;
   const hasBoss = Boolean(battle.boss);
   const isChapterTwo = battle.chapterIndex === 2;
+  const chapterStageCount = campaignStageCount(battle.chapterIndex) || CHAPTER_1_STAGE_COUNT;
+  const isChapterFinalStage = battle.stageIndex === chapterStageCount - 1;
+  const unlockedFragmentChapter =
+    isChapterFinalStage && battle.chapterIndex >= 1 && battle.chapterIndex <= 3
+      ? battle.chapterIndex
+      : null;
+  const nextStageIdx = battle.stageIndex + 1;
+  const stage = findCampaignStage(battle.chapterIndex, battle.stageIndex);
+  const ch2MapSource =
+    stage?.mapKey === 'ancient_temple' || battle.stageIndex >= 9
+      ? CH2_MAP_ASSETS.temple
+      : CH2_MAP_ASSETS.desert;
   const stageNumber = battle.stageIndex + 1;
   const settlement = !isDemo ? summary?.settlement : null;
   const isSettlementPending = settlement === 'pending';
   const isSettlementUnconfirmed = settlement === 'unconfirmed';
   const refreshRequired =
     !isDemo && summary?.settlement === 'confirmed' && Boolean(summary.refreshRequired);
-  const stage = findCampaignStage(battle.chapterIndex, battle.stageIndex);
   const displayedStoryItemIds = isDemo && stageStoryDrop ? [stageStoryDrop.itemId] : earnedStoryItems;
   const displayedStoryItems = stage
     ? getCampaignStageStoryItems(stage).filter(({ id }) => displayedStoryItemIds.includes(id))
@@ -202,8 +230,8 @@ export function BattleSummaryPanel({
     const diagnosis = isChapterTwo ? null : getDefeatDiagnosis();
     const boss = battle.boss;
     const bossPhaseNum = boss?.phase ?? 1;
-    const shieldCountered = boss ? !boss.shieldActive : false;
-    const enrageCountered = boss ? boss.enrage === 'suppressed' : false;
+    const shieldCountered = boss && !boss.mechanic ? !boss.shieldActive : false;
+    const enrageCountered = boss && !boss.mechanic ? boss.enrage === 'suppressed' : false;
     const fallenKnightFrame =
       KNIGHT_ANIMATIONS.death[KNIGHT_ANIMATIONS.death.length - 1] ?? KNIGHT_ANIMATIONS.death[0]!;
 
@@ -212,7 +240,7 @@ export function BattleSummaryPanel({
         {/* Crimson Pixel-2D Defeat Diorama Header */}
         <View style={styles.defeatHeroBanner}>
           <Image
-            source={BOSS_MAP_ASSETS.phase2}
+            source={isChapterTwo ? ch2MapSource : BOSS_MAP_ASSETS.phase2}
             resizeMode="cover"
             style={[styles.bannerBgImg, WEB_PIXEL_STYLE]}
           />
@@ -240,9 +268,13 @@ export function BattleSummaryPanel({
               {hasBoss ? (
                 <PixelSprite
                   frames={
-                    bossPhaseNum === 2 && boss?.enrage === 'active'
-                      ? BOSS_ANIMATIONS.phase2Idle
-                      : BOSS_ANIMATIONS.phase1Idle
+                    isChapterTwo
+                      ? bossPhaseNum === 2
+                        ? CH2_BOSS_ANIMATIONS.phase2Idle
+                        : CH2_BOSS_ANIMATIONS.phase1Idle
+                      : bossPhaseNum === 2 && boss?.enrage === 'active'
+                        ? BOSS_ANIMATIONS.phase2Idle
+                        : BOSS_ANIMATIONS.phase1Idle
                   }
                   scale={0.95}
                   fps={5}
@@ -380,7 +412,7 @@ export function BattleSummaryPanel({
       {/* Golden Pixel-2D Victory Banner */}
       <View style={styles.victoryHeroBanner}>
         <Image
-          source={BOSS_MAP_ASSETS.phase1}
+          source={isChapterTwo ? ch2MapSource : BOSS_MAP_ASSETS.phase1}
           resizeMode="cover"
           style={[styles.bannerBgImg, WEB_PIXEL_STYLE]}
         />
@@ -437,14 +469,105 @@ export function BattleSummaryPanel({
         </View>
       </View>
 
+      {/* Chapter 2 Road Lights Up +1 Notch on Every Stage Victory */}
+      {isChapterTwo ? (
+        <View style={styles.roadProgressCard}>
+          <AppText variant="label" color={colors.goldBright}>
+            {t('campaign.chapterTwoRoad.roadLitSummaryTitle', {
+              lit: String(stageNumber),
+              total: String(chapterStageCount),
+            })}
+          </AppText>
+          <ChapterTwoRoadPath
+            clearedCount={stageNumber}
+            justLitIndex={stageNumber - 1}
+            interactive={
+              (isDemo && hasNextDemoStage) ||
+              (!isDemo &&
+                !isSettlementPending &&
+                !isSettlementUnconfirmed &&
+                battle.stageIndex < chapterStageCount - 1)
+            }
+            onPressRoad={
+              isDemo && hasNextDemoStage
+                ? onNextDemoStage
+                : !isDemo &&
+                    !isSettlementPending &&
+                    !isSettlementUnconfirmed &&
+                    battle.stageIndex < chapterStageCount - 1
+                  ? onFightNextRealStage
+                  : undefined
+            }
+          />
+        </View>
+      ) : null}
+
       {/* Unlocked Story Fragment */}
-      {!isChapterTwo ? (
+      {isChapterTwo ? (
+        <View style={styles.storyFragmentBox}>
+          <AppText variant="label" color={colors.gold}>
+            {t('campaign.chapterTwoRoad.storyHeader', { stage: String(stageNumber) })}
+          </AppText>
+          <AppText variant="heading" color={colors.ivory}>
+            {t(`campaign.chapterTwoRoad.stages.s${stageNumber}.title`)}
+          </AppText>
+          <AppText variant="caption" color={colors.parchment} style={styles.italicCopy}>
+            “{t(`campaign.chapterTwoRoad.stages.s${stageNumber}.story`)}”
+          </AppText>
+        </View>
+      ) : (
         <View style={styles.storyFragmentBox}>
           <AppText variant="label" color={colors.gold}>
             {t('campaign.boss.summary.storyUnlockedHeader')}
           </AppText>
           <AppText variant="caption" color={colors.parchment} style={styles.italicCopy}>
             “{getVictoryStoryFragment()}”
+          </AppText>
+        </View>
+      )}
+
+      {/* Painting Fragment Reclaimed on Chapter 1-3 Boss Defeat */}
+      {!isSettlementPending && !isSettlementUnconfirmed && unlockedFragmentChapter !== null ? (
+        <View style={styles.earnedRelicCard}>
+          <AppText variant="label" color={colors.goldBright}>
+            {t('campaign.painting.unlockToastTitle', {
+              index: String(unlockedFragmentChapter),
+            })}
+          </AppText>
+          <AppText variant="caption" color={colors.parchment}>
+            {t('campaign.painting.unlockToastBody', {
+              index: String(unlockedFragmentChapter),
+            })}
+          </AppText>
+          <View style={styles.paintingPreviewFrame}>
+            <Image
+              source={
+                unlockedFragmentChapter === 1
+                  ? PAINTING_ASSETS.afterBoss1
+                  : unlockedFragmentChapter === 2
+                    ? PAINTING_ASSETS.afterBoss12
+                    : PAINTING_ASSETS.afterBoss123
+              }
+              resizeMode="contain"
+              style={[styles.paintingPreviewImg, WEB_PIXEL_STYLE]}
+            />
+          </View>
+          <AppText variant="heading" color={colors.ivory}>
+            {t(`campaign.painting.fragments.f${unlockedFragmentChapter}.title`)}
+          </AppText>
+          <AppText variant="caption" color={colors.gold}>
+            {t(`campaign.painting.fragments.f${unlockedFragmentChapter}.boss`)}
+          </AppText>
+          <AppText variant="caption" color={colors.parchment}>
+            {t(`campaign.painting.fragments.f${unlockedFragmentChapter}.story`)}
+          </AppText>
+          <AppText variant="caption" color={colors.goldBright} style={styles.italicCopy}>
+            {t('campaign.painting.lastWordsLabel')}:{' '}
+            {t(`campaign.painting.fragments.f${unlockedFragmentChapter}.lastWords`)}
+          </AppText>
+          <AppText variant="caption" color="#FFB4A8">
+            {t('campaign.painting.traceLabel')}:{' '}
+            {t(`campaign.painting.fragments.f${unlockedFragmentChapter}.trace`)}
           </AppText>
         </View>
       ) : null}
@@ -476,7 +599,9 @@ export function BattleSummaryPanel({
                     <Image
                       source={
                         meta.icon === 'pouch'
-                          ? BOSS_UI_ASSETS.lootPouch
+                          ? isChapterTwo
+                            ? CH2_UI_ASSETS.leatherPouch
+                            : BOSS_UI_ASSETS.lootPouch
                           : BOSS_UI_ASSETS.counterScroll
                       }
                       resizeMode="contain"
@@ -592,12 +717,30 @@ export function BattleSummaryPanel({
           <Button
             tone={demoDropPending ? 'secondary' : 'primary'}
             label={
-              battle.stageIndex + 1 === 4
-                ? t('campaign.boss.combat.nextStageBossBtn')
-                : t('campaign.boss.combat.nextStageCultistBtn', {
-                    stage: String(battle.stageIndex + 2),
-                    count: String(getChapter1CultistCount(battle.stageIndex + 1)),
-                  })
+              nextStageIdx === chapterStageCount - 1
+                ? isChapterTwo
+                  ? t('campaign.boss.combat.nextStageBossNamed', {
+                      stage: String(nextStageIdx + 1),
+                      boss: t('campaign.enemies.temple_boss'),
+                    })
+                  : battle.chapterIndex >= 3
+                    ? t('campaign.boss.combat.nextStageNamed', {
+                        stage: String(nextStageIdx + 1),
+                        enemy: t(findCampaignStage(battle.chapterIndex, nextStageIdx)?.enemy.nameKey ?? ''),
+                      })
+                    : t('campaign.boss.combat.nextStageBossBtn')
+                : isChapterTwo
+                  ? t('campaign.boss.combat.nextStageSimple', {
+                      stage: String(nextStageIdx + 1),
+                    })
+                  : battle.chapterIndex >= 3
+                    ? t('campaign.boss.combat.nextStageSimple', {
+                        stage: String(nextStageIdx + 1),
+                      })
+                    : t('campaign.boss.combat.nextStageCultistBtn', {
+                        stage: String(nextStageIdx + 1),
+                        count: String(getStageEnemyCount(battle.chapterIndex, nextStageIdx)),
+                      })
             }
             onPress={onNextDemoStage}
             disabled={inputLocked}
@@ -607,7 +750,7 @@ export function BattleSummaryPanel({
         {!isDemo &&
         !isSettlementPending &&
         !isSettlementUnconfirmed &&
-        battle.stageIndex < CHAPTER_1_STAGE_COUNT - 1 ? (
+        battle.stageIndex < chapterStageCount - 1 ? (
           <Button
             label={inputLocked ? t('campaign.opening') : t('campaign.fightNext')}
             onPress={onFightNextRealStage}
@@ -620,6 +763,17 @@ export function BattleSummaryPanel({
             tone={hasNextDemoStage ? 'secondary' : 'primary'}
             label={t('campaign.boss.combat.replayCurrentBtn')}
             onPress={onReplayCurrentDemoStage}
+            disabled={inputLocked}
+          />
+        ) : null}
+
+        {onReplayChapter && isChapterFinalStage ? (
+          <Button
+            tone="secondary"
+            label={t('campaign.boss.combat.replayChapterFrom1', {
+              chapter: String(battle.chapterIndex),
+            })}
+            onPress={onReplayChapter}
             disabled={inputLocked}
           />
         ) : null}
@@ -756,6 +910,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 2,
   },
+  roadProgressCard: {
+    gap: spacing.xs,
+  },
   storyFragmentBox: {
     backgroundColor: '#221B11',
     borderWidth: 1,
@@ -763,6 +920,19 @@ const styles = StyleSheet.create({
     borderRadius: radius.xs,
     padding: spacing.md,
     gap: spacing.xs,
+  },
+  paintingPreviewFrame: {
+    width: '100%',
+    aspectRatio: PAINTING_ASPECT_RATIO,
+    borderRadius: radius.xs,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    overflow: 'hidden',
+    backgroundColor: '#0D0B09',
+  },
+  paintingPreviewImg: {
+    width: '100%',
+    height: '100%',
   },
   italicCopy: {
     fontStyle: 'italic',

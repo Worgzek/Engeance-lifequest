@@ -1,4 +1,9 @@
-import { CHAPTER_ONE_BOSS_STAGE } from '@/domain/catalog/campaign';
+import {
+  CHAPTER_ONE_BOSS_STAGE,
+  campaignStageCount,
+  findCampaignBossStage,
+} from '@/domain/catalog/campaign';
+import { CHAPTER_2_STAGE_COUNT, getChapter2EnemyCount } from '@/features/campaign/boss/chapter2Config';
 import { createCampaignBossState } from '@/domain/services/bossCombatService';
 import { defaultCampaignProgress, startCampaignBattle } from '@/domain/services/combatService';
 import { adventureBonus } from '@/domain/services/skillService';
@@ -65,7 +70,6 @@ export interface BossCombatViewState {
   readonly floatingTone: 'blocked' | 'break' | 'crit' | 'enemy';
   readonly outcome: CampaignBattleState['outcome'];
   readonly turn: number;
-  readonly normalComboCount: number;
   readonly storyItems: readonly SpecialCounterItem[];
   readonly log: readonly string[];
 }
@@ -107,6 +111,18 @@ export function getChapter1CultistCount(stageIndex: number): number {
     return 0;
   }
   return clamped + 1;
+}
+
+export function getStageEnemyCount(chapterIndex: number, stageIndex: number): number {
+  if (chapterIndex === 2) {
+    return stageIndex >= CHAPTER_2_STAGE_COUNT - 1 ? 0 : getChapter2EnemyCount(stageIndex);
+  }
+  if (chapterIndex >= 3) {
+    const total = campaignStageCount(chapterIndex) || 15;
+    if (stageIndex >= total - 1) return 1;
+    return Math.min(4, 1 + Math.floor(stageIndex / 4));
+  }
+  return getChapter1CultistCount(stageIndex);
 }
 
 export function computeAliveCultists(total: number, hp: number, maxHp: number): number {
@@ -176,8 +192,10 @@ export function storyItemMeta(
 export function getStageStoryItemDrop(
   stageIndex: number,
   t?: (key: string) => string,
+  chapterIndex = 1,
 ): DroppedLootView | null {
-  const match = CHAPTER_ONE_BOSS_STAGE.boss?.storyItems.find(
+  const bossStage = findCampaignBossStage(chapterIndex) ?? CHAPTER_ONE_BOSS_STAGE;
+  const match = bossStage.boss?.storyItems.find(
     (entry) => entry.sourceStageIndex === stageIndex,
   );
   if (!match) {
@@ -213,8 +231,9 @@ export function mapStoryItemsForUi(
   });
 }
 
-export function ownedIdsFromUnlockedStages(unlockedStageCap: number): string[] {
-  const storyItems = CHAPTER_ONE_BOSS_STAGE.boss?.storyItems ?? [];
+export function ownedIdsFromUnlockedStages(unlockedStageCap: number, chapterIndex = 1): string[] {
+  const bossStage = findCampaignBossStage(chapterIndex) ?? CHAPTER_ONE_BOSS_STAGE;
+  const storyItems = bossStage.boss?.storyItems ?? [];
   return storyItems
     .filter((item) => unlockedStageCap > item.sourceStageIndex)
     .map((item) => item.id);
@@ -225,6 +244,7 @@ export function ownedIdsFromUnlockedStages(unlockedStageCap: number): string[] {
  * without touching Supabase or `useCampaignStore`.
  */
 export function createDemoBattleState(options: {
+  chapterIndex?: number;
   stageIndex: number;
   ownedItemIds: readonly string[];
   character: Character | null;
@@ -232,7 +252,9 @@ export function createDemoBattleState(options: {
   items: readonly Item[];
   skills: readonly CharacterSkill[];
 }): CampaignBattleState {
-  const clampedStage = Math.max(0, Math.min(CHAPTER_1_STAGE_COUNT - 1, options.stageIndex));
+  const chapterIndex = options.chapterIndex ?? 1;
+  const stageCount = campaignStageCount(chapterIndex) || CHAPTER_1_STAGE_COUNT;
+  const clampedStage = Math.max(0, Math.min(stageCount - 1, options.stageIndex));
   const char = options.character ?? DEMO_FALLBACK_CHARACTER;
   const inv =
     options.inventory && options.inventory.playerId === char.playerId
@@ -240,6 +262,7 @@ export function createDemoBattleState(options: {
       : { ...DEMO_EMPTY_INVENTORY, playerId: char.playerId };
   const progress = {
     ...defaultCampaignProgress(char.playerId, DEMO_NOW_ISO),
+    chapterIndex,
     stagesCleared: clampedStage,
   };
   const battle = startCampaignBattle(

@@ -10,13 +10,25 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import type { CampaignStage } from '@/domain/types';
 import { AppText } from '@/components/ui/AppText';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { BOSS_UI_ASSETS } from '@/features/campaign/boss/bossAssets';
+import {
+  CH2_BOSS_ANIMATIONS,
+  CH2_MUMMY_ANIMATIONS,
+  CH2_SCORPION_ANIMATIONS,
+} from '@/features/campaign/boss/chapter2Assets';
+import { getChapter2EnemyKind } from '@/features/campaign/boss/chapter2Config';
 import type { BossPhase } from '@/features/campaign/boss/bossStateAdapter';
 import { colors, radius, spacing } from '@/theme';
 
 interface BossHudProps {
+  chapterIndex?: number;
+  stageIndex?: number;
+  encounterKey?: CampaignStage['encounterKey'];
+  poisonTurns?: number;
+  quicksandPenalty?: number;
   bossName: string;
   hp: number;
   maxHp: number;
@@ -40,6 +52,11 @@ const FILL_TOP_PCT = (39 / 93) * 100;
 const FILL_HEIGHT_PCT = (22 / 93) * 100;
 
 export function BossHud({
+  chapterIndex = 1,
+  stageIndex = 0,
+  encounterKey,
+  poisonTurns = 0,
+  quicksandPenalty = 0,
   bossName,
   hp,
   maxHp,
@@ -88,23 +105,46 @@ export function BossHud({
     opacity: badgePulse.value,
   }));
 
+  const isChapterTwo = chapterIndex === 2;
   const isEnragedPhase = phase === 2 || phase === 'transition_p2';
   const phaseText = !hasBoss
-    ? t('campaign.boss.hud.cultistPhase', {
-        alive: String(cultistAlive),
-        total: String(cultistTotal),
-      })
+    ? isChapterTwo
+      ? t('campaign.boss.hud.ch2MonstersLeft', {
+          alive: String(cultistAlive),
+          total: String(cultistTotal),
+        })
+      : t('campaign.boss.hud.cultistPhase', {
+          alive: String(cultistAlive),
+          total: String(cultistTotal),
+        })
     : phase === 'transition_p2'
-      ? t('campaign.boss.hud.transitionP2')
-      : isEnragedPhase
-        ? enrageState === 'suppressed'
-          ? t('campaign.boss.hud.phase2Suppressed')
-          : t('campaign.boss.hud.phase2Enraged')
-        : isShielded
-          ? t('campaign.boss.hud.phase1Shielded')
-          : t('campaign.boss.hud.phase1Broken');
+      ? isChapterTwo
+        ? t('campaign.boss.hud.ch2TransitionP2')
+        : t('campaign.boss.hud.transitionP2')
+      : isChapterTwo
+        ? isEnragedPhase
+          ? t('campaign.boss.hud.ch2Phase2')
+          : t('campaign.boss.hud.ch2Phase1')
+        : isEnragedPhase
+          ? enrageState === 'suppressed'
+            ? t('campaign.boss.hud.phase2Suppressed')
+            : t('campaign.boss.hud.phase2Enraged')
+          : isShielded
+            ? t('campaign.boss.hud.phase1Shielded')
+            : t('campaign.boss.hud.phase1Broken');
 
   const getBossStatusText = (): string | null => {
+    if (isChapterTwo) {
+      if (poisonTurns > 0) {
+        return t('campaign.boss.hud.ch2HintPoison', { turns: String(poisonTurns) });
+      }
+      if (quicksandPenalty > 0) {
+        return t('campaign.boss.hud.ch2HintQuicksand', { penalty: String(quicksandPenalty) });
+      }
+      return isEnragedPhase
+        ? t('campaign.boss.hud.ch2HintPhase2')
+        : t('campaign.boss.hud.ch2HintPhase1');
+    }
     if (isShielded) {
       return t('campaign.boss.hud.hintShielded');
     }
@@ -120,8 +160,28 @@ export function BossHud({
     return null;
   };
 
+  const ch2AvatarKind =
+    encounterKey === 'scorpion' || encounterKey === 'elite_scorpion'
+      ? 'scorpion'
+      : encounterKey === 'mummy' || encounterKey === 'temple_guardian_mummy'
+        ? 'mummy'
+        : encounterKey === 'temple_boss'
+          ? 'scorpion_boss'
+          : getChapter2EnemyKind(stageIndex);
+  const avatarSource = isChapterTwo
+    ? ch2AvatarKind === 'scorpion_boss'
+      ? (isEnragedPhase
+          ? CH2_BOSS_ANIMATIONS.phase2Idle[0]!.source
+          : CH2_BOSS_ANIMATIONS.phase1Idle[0]!.source)
+      : ch2AvatarKind === 'scorpion' || ch2AvatarKind === 'elite_scorpion'
+        ? CH2_SCORPION_ANIMATIONS.idle[0]!.source
+        : CH2_MUMMY_ANIMATIONS.idle[0]!.source
+    : BOSS_UI_ASSETS.cultistAvatar;
+
   const statusText = hasBoss ? getBossStatusText() : null;
-  const isDangerHeader = isEnragedPhase && enrageState === 'active';
+  const isDangerHeader = isChapterTwo
+    ? isEnragedPhase || poisonTurns > 0
+    : isEnragedPhase && enrageState === 'active';
 
   return (
     <View style={styles.wrapper}>
@@ -142,30 +202,48 @@ export function BossHud({
       </View>
 
       {hasBoss ? (
-        <View style={styles.barFrame}>
-          <Image
-            source={BOSS_UI_ASSETS.healthBarFull}
-            resizeMode="stretch"
-            style={[styles.barImage, WEB_PIXEL_STYLE]}
-          />
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.hpDepletedMask,
-              {
-                right: `${100 - (FILL_LEFT_PCT + FILL_WIDTH_PCT)}%`,
-                top: `${FILL_TOP_PCT}%`,
-                height: `${FILL_HEIGHT_PCT}%`,
-              },
-              maskAnimatedStyle,
-            ]}
-          />
-        </View>
+        isChapterTwo ? (
+          <View style={[styles.cultistHudRow, styles.ch2BossHudRow]}>
+            <View style={[styles.cultistAvatarBox, styles.ch2BossAvatarBox]}>
+              <Image
+                source={avatarSource}
+                resizeMode="contain"
+                style={[styles.cultistAvatarImg, WEB_PIXEL_STYLE]}
+              />
+            </View>
+            <View style={styles.cultistBarWrap}>
+              <ProgressBar value={hp} max={maxHp} fill={colors.danger} />
+              <AppText variant="caption" color={colors.gold}>
+                {bossName} · {phaseText}
+              </AppText>
+            </View>
+          </View>
+        ) : (
+          <View style={styles.barFrame}>
+            <Image
+              source={BOSS_UI_ASSETS.healthBarFull}
+              resizeMode="stretch"
+              style={[styles.barImage, WEB_PIXEL_STYLE]}
+            />
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.hpDepletedMask,
+                {
+                  right: `${100 - (FILL_LEFT_PCT + FILL_WIDTH_PCT)}%`,
+                  top: `${FILL_TOP_PCT}%`,
+                  height: `${FILL_HEIGHT_PCT}%`,
+                },
+                maskAnimatedStyle,
+              ]}
+            />
+          </View>
+        )
       ) : (
         <View style={styles.cultistHudRow}>
           <View style={styles.cultistAvatarBox}>
             <Image
-              source={BOSS_UI_ASSETS.cultistAvatar}
+              source={avatarSource}
               resizeMode="contain"
               style={[styles.cultistAvatarImg, WEB_PIXEL_STYLE]}
             />
@@ -173,10 +251,16 @@ export function BossHud({
           <View style={styles.cultistBarWrap}>
             <ProgressBar value={hp} max={maxHp} fill={colors.danger} />
             <AppText variant="caption" color={colors.parchmentDim}>
-              {t('campaign.boss.hud.cultistSub', {
-                alive: String(cultistAlive),
-                total: String(cultistTotal),
-              })}
+              {isChapterTwo
+                ? t('campaign.boss.hud.enemySub', {
+                    name: bossName,
+                    alive: String(cultistAlive),
+                    total: String(cultistTotal),
+                  })
+                : t('campaign.boss.hud.cultistSub', {
+                    alive: String(cultistAlive),
+                    total: String(cultistTotal),
+                  })}
             </AppText>
           </View>
         </View>
@@ -270,6 +354,14 @@ const styles = StyleSheet.create({
   cultistBarWrap: {
     flex: 1,
     gap: 4,
+  },
+  ch2BossHudRow: {
+    borderColor: colors.gold,
+  },
+  ch2BossAvatarBox: {
+    width: 56,
+    height: 56,
+    borderColor: colors.goldBright,
   },
   statusPill: {
     alignSelf: 'center',

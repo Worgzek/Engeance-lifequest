@@ -76,6 +76,9 @@ const STAGE_OVERRIDES: Partial<Record<number, Partial<Record<number, StageOverri
     8: chapterTwoStage('temple_guardian_mummy', CHAPTER_TWO_ENEMY_TUNING[8]),
     [chapterTwoBossStageIndex]: { ...chapterTwoStage('temple_boss', templeBossStats), boss: chapterTwoBoss },
   },
+  3: {
+    14: { enemy: { nameKey: 'campaign.enemies.frog_emperor' } },
+  },
 };
 
 function stageRewards(chapterIndex: number, stageIndex: number): Pick<
