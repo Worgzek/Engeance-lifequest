@@ -90,7 +90,7 @@ export function BossHud({
       ? 'CHUYỂN PHASE 2 · NỔI CUỒNG NỘ...'
       : isEnragedPhase
         ? enrageState === 'suppressed'
-          ? 'PHASE 2 · CUỒNG NỘ ĐÃ BỊ KIỀM CHẾ'
+          ? 'PHASE 2 · TRẠNG THÁI THƯỜNG (ĐÃ ÁP CHẾ)'
           : 'PHASE 2 · BOSS CUỒNG NỘ'
         : isShielded
           ? 'PHASE 1 · HỘ THUẪN CỔ ĐANG BẬT'
@@ -104,7 +104,7 @@ export function BossHud({
       return '🔥 Boss nổi Cuồng Nộ (+5 ATK)! Dùng Túi Ấn Chế Ngự (Ải 4) để kiềm chế!';
     }
     if (enrageState === 'suppressed') {
-      return '🧊 Cuồng Nộ đã bị kiềm chế — Hãy dứt điểm Boss!';
+      return '🧊 Đã áp chế Cuồng Nộ — Boss trở về trạng thái thường!';
     }
     if (phase === 1 && !isShielded) {
       return '💥 Khiên đã vỡ! Sát thương gây ra tối đa!';

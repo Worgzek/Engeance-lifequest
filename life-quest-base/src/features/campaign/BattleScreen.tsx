@@ -154,7 +154,7 @@ export function BattleScreen() {
   }, []);
 
   const resetOverlay = useCallback(
-    (initialEventsCount: number, hasBoss: boolean, bossPhase: 1 | 2) => {
+    (initialEventsCount: number, hasBoss: boolean, isBossEnraged: boolean) => {
       clearTimers();
       seenEventCountRef.current = initialEventsCount;
       setBusy(false);
@@ -167,12 +167,12 @@ export function BattleScreen() {
       setLocalTransitioning(false);
       setLocalComboCount(0);
       setLocalHeroAnim('idle');
-      setLocalAnim(bossPhase === 2 ? 'phase2Idle' : 'phase1Idle');
+      setLocalAnim(isBossEnraged ? 'phase2Idle' : 'phase1Idle');
       setLocalCultistAnim('idle');
       setLocalVfx(null);
       setLocalDialogue(
         hasBoss
-          ? bossPhase === 2
+          ? isBossEnraged
             ? 'Ngọn lửa Hắc Hỏa sẽ thiêu rụi tất cả!'
             : 'Hộ Thuẫn Cổ đang bảo hộ ta. Hãy thử sức đi!'
           : null,
@@ -200,7 +200,11 @@ export function BattleScreen() {
       setError(null);
       setDemoStageIndex(stageIndex);
       setDemoBattle(nextDemo);
-      resetOverlay(nextDemo.events.length, Boolean(nextDemo.boss), nextDemo.boss?.phase ?? 1);
+      resetOverlay(
+        nextDemo.events.length,
+        Boolean(nextDemo.boss),
+        nextDemo.boss?.phase === 2 && nextDemo.boss?.enrage === 'active',
+      );
     },
     [character, inventory, items, resetOverlay, skills],
   );
@@ -214,7 +218,11 @@ export function BattleScreen() {
       battle.events.length < seenEventCountRef.current;
     if (isNewAttempt) {
       lastRealStageRef.current = battle.stageId;
-      resetOverlay(battle.events.length, Boolean(battle.boss), battle.boss?.phase ?? 1);
+      resetOverlay(
+        battle.events.length,
+        Boolean(battle.boss),
+        battle.boss?.phase === 2 && battle.boss?.enrage === 'active',
+      );
     }
   }, [battle, demoMode, resetOverlay]);
 
@@ -450,9 +458,10 @@ export function BattleScreen() {
           setLocalFloatingTone('break');
           setLocalDialogue('Không thể nào! Ngươi có Cuộn Sớ Phá Khiên Cổ?!');
         } else if (enrageSuppressed) {
-          setLocalFloating('🧊 KIỀM CHẾ CUỒNG NỘ!');
+          setLocalAnim('phase1Idle');
+          setLocalFloating('🧊 ÁP CHẾ CUỒNG NỘ!');
           setLocalFloatingTone('break');
-          setLocalDialogue('Sức mạnh Hắc Hỏa của ta... bị Túi Ấn phong ấn rồi sao?!');
+          setLocalDialogue('Sức mạnh Hắc Hỏa của ta... bị dập tắt rồi sao?!');
         } else if (phaseChanged) {
           setLocalTransitioning(true);
           setLocalAnim('transition');
@@ -502,9 +511,10 @@ export function BattleScreen() {
       setVisualCultistAlive(prevHasBoss ? null : nextAlive);
       setDeferResultOverlay(false);
 
-      const settledBossPhase = nextBattle.boss?.phase ?? 1;
+      const isBossVisualEnraged =
+        nextBattle.boss?.phase === 2 && nextBattle.boss?.enrage === 'active';
       if (prevHasBoss) {
-        setLocalAnim(settledBossPhase === 2 ? 'phase2Idle' : 'phase1Idle');
+        setLocalAnim(isBossVisualEnraged ? 'phase2Idle' : 'phase1Idle');
       } else {
         setLocalCultistAnim('idle');
       }
@@ -533,7 +543,7 @@ export function BattleScreen() {
           setActiveCultistIndex(0);
           setLocalCultistAnim('walk');
         } else {
-          setLocalAnim(settledBossPhase === 2 ? 'phase2Walk' : 'phase1Walk');
+          setLocalAnim(isBossVisualEnraged ? 'phase2Walk' : 'phase1Walk');
         }
 
         schedule(() => {
@@ -546,27 +556,26 @@ export function BattleScreen() {
           if (!prevHasBoss) {
             setLocalCultistAnim('slash');
           } else {
-            const isPhase2 = settledBossPhase === 2;
             setLocalAnim(
-              isPhase2
+              isBossVisualEnraged
                 ? 'phase2FlameTripleSlash'
                 : nextBattle.boss?.shieldActive
                   ? 'phase1ShieldSlam'
                   : 'phase1HeavyCleave',
             );
-            setLocalVfx(isPhase2 ? 'fireTrail' : null);
+            setLocalVfx(isBossVisualEnraged ? 'fireTrail' : null);
           }
 
           schedule(() => {
             setEnemyAdvancing(false);
             setLocalHeroAnim(nextBattle.outcome === 'defeat' ? 'death' : 'idle');
-            setLocalAnim(settledBossPhase === 2 ? 'phase2Walk' : 'phase1Walk');
+            setLocalAnim(isBossVisualEnraged ? 'phase2Walk' : 'phase1Walk');
             setLocalCultistAnim(prevHasBoss ? 'idle' : 'walk');
             setLocalVfx(null);
 
             schedule(() => {
               setActiveCultistIndex(null);
-              setLocalAnim(settledBossPhase === 2 ? 'phase2Idle' : 'phase1Idle');
+              setLocalAnim(isBossVisualEnraged ? 'phase2Idle' : 'phase1Idle');
               setLocalCultistAnim('idle');
               setBusy(false);
             }, 260);
@@ -734,7 +743,7 @@ export function BattleScreen() {
                   resetOverlay(
                     battle.events.length,
                     Boolean(battle.boss),
-                    battle.boss?.phase ?? 1,
+                    battle.boss?.phase === 2 && battle.boss?.enrage === 'active',
                   );
                 } else {
                   setDemoOwnedItemIds([]);
@@ -825,6 +834,10 @@ export function BattleScreen() {
           cultistAnim={viewState.cultistAnim}
           heroAnim={viewState.heroAnim}
           phase={viewState.phase}
+          isDarkMap={
+            viewState.phase === 'transition_p2' ||
+            (viewState.phase === 2 && viewState.enrageState === 'active')
+          }
           isShielded={viewState.isShielded}
           bossAnim={viewState.bossAnim}
           activeVfx={viewState.activeVfx}
