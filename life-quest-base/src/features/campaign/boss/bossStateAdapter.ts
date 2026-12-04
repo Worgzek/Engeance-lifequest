@@ -1,0 +1,139 @@
+import type {
+  BossAnimationKey,
+  BossVfxKey,
+  CultistAnimationKey,
+  KnightAnimationKey,
+} from '@/features/campaign/boss/bossAssets';
+import type { CampaignBattleOutcome, CampaignBattleState } from '@/domain/types';
+
+export type BossPhase = 1 | 'transition_p2' | 2 | 'transition_p3' | 3;
+
+export interface SpecialCounterItem {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly charges: number;
+}
+
+export interface BossCombatViewState {
+  readonly isDemo: boolean;
+  readonly stageIndex: number;
+  readonly hasBoss: boolean;
+  readonly cultistTotal: number;
+  readonly cultistAlive: number;
+  readonly cultistAnim: CultistAnimationKey;
+  readonly bossName: string;
+  readonly bossHp: number;
+  readonly bossMaxHp: number;
+  readonly playerHp: number;
+  readonly playerMaxHp: number;
+  readonly playerMp: number;
+  readonly playerMaxMp: number;
+  readonly phase: BossPhase;
+  readonly isShielded: boolean;
+  readonly counterUnlocked: boolean;
+  readonly heroAnim: KnightAnimationKey;
+  readonly bossAnim: BossAnimationKey;
+  readonly activeVfx: BossVfxKey | null;
+  readonly dialogue: string | null;
+  readonly floatingText: string | null;
+  readonly floatingTone: 'blocked' | 'break' | 'crit' | 'enemy';
+  readonly outcome: CampaignBattleOutcome;
+  readonly turn: number;
+  readonly counterItem: SpecialCounterItem;
+  readonly log: readonly string[];
+}
+
+export const CHAPTER_1_STAGE_COUNT = 5;
+export const BOSS_PHASE_2_HP_RATIO = 0.72;
+export const BOSS_HALF_HP_ITEM_RATIO = 0.5;
+
+export function getChapter1CultistCount(stageIndex: number): number {
+  const clamped = Math.max(0, Math.min(CHAPTER_1_STAGE_COUNT - 1, stageIndex));
+  if (clamped >= CHAPTER_1_STAGE_COUNT - 1) {
+    return 0;
+  }
+  return clamped + 1;
+}
+
+export function isChapter1BossStage(stageIndex: number): boolean {
+  return stageIndex >= CHAPTER_1_STAGE_COUNT - 1;
+}
+
+export function computeAliveCultists(total: number, hp: number, maxHp: number): number {
+  if (total <= 0 || hp <= 0 || maxHp <= 0) {
+    return 0;
+  }
+  return Math.max(1, Math.min(total, Math.ceil((hp / maxHp) * total)));
+}
+
+export const CHAPTER_1_COUNTER_ITEM: SpecialCounterItem = {
+  id: 'ancient_seal_scroll',
+  name: 'Ấn Phá Khiên',
+  description: 'Vật phẩm khắc chế Hộ Thuẫn Cổ — phá vỡ khiên Boss ở Phase 2',
+  charges: 1,
+};
+
+export function createDemoStageState(stageIndex = CHAPTER_1_STAGE_COUNT - 1): BossCombatViewState {
+  const clampedStage = Math.max(0, Math.min(CHAPTER_1_STAGE_COUNT - 1, stageIndex));
+  const cultistTotal = getChapter1CultistCount(clampedStage);
+  const hasBoss = isChapter1BossStage(clampedStage);
+  const stageMaxHp = hasBoss ? 1000 : 90 + cultistTotal * 70;
+
+  return {
+    isDemo: true,
+    stageIndex: clampedStage,
+    hasBoss,
+    cultistTotal,
+    cultistAlive: cultistTotal,
+    cultistAnim: 'idle',
+    bossName: hasBoss ? 'Vệ Thần Hắc Hỏa' : `Tín Đồ Hắc Ám (${cultistTotal} quái)`,
+    bossHp: stageMaxHp,
+    bossMaxHp: stageMaxHp,
+    playerHp: 280,
+    playerMaxHp: 280,
+    playerMp: 64,
+    playerMaxMp: 64,
+    phase: 1,
+    isShielded: false,
+    counterUnlocked: false,
+    heroAnim: 'idle',
+    bossAnim: 'phase1Idle',
+    activeVfx: null,
+    dialogue: hasBoss
+      ? 'Thử xem kiếm của ngươi đủ sức chạm vào ta không!'
+      : `Ải ${clampedStage + 1}: ${cultistTotal} Tín Đồ Hắc Ám chắn đường!`,
+    floatingText: null,
+    floatingTone: 'crit',
+    outcome: 'ongoing',
+    turn: 1,
+    counterItem: { ...CHAPTER_1_COUNTER_ITEM, charges: 0 },
+    log: [
+      hasBoss
+        ? 'Ải 5 (Trùm cuối): Vệ Thần Hắc Hỏa xuất trận — Phase 1 (Chưa bật khiên)!'
+        : `Ải ${clampedStage + 1}: Xuất hiện ${cultistTotal} Tín Đồ Hắc Ám!`,
+    ],
+  };
+}
+
+export interface ExtendedBattleHints {
+  readonly phase?: BossPhase;
+  readonly isShielded?: boolean;
+  readonly dialogue?: string | null;
+  readonly counterCharges?: number;
+}
+
+export function extractBattleBossHints(battle: CampaignBattleState): ExtendedBattleHints {
+  const record = battle as unknown as {
+    phase?: BossPhase;
+    isShielded?: boolean;
+    dialogue?: string | null;
+    counterCharges?: number;
+  };
+  return {
+    phase: record.phase,
+    isShielded: record.isShielded,
+    dialogue: record.dialogue,
+    counterCharges: record.counterCharges,
+  };
+}
