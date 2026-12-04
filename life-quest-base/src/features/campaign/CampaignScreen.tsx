@@ -174,10 +174,16 @@ export function CampaignScreen() {
               </AppText>
               {chapter.index === 2 ? (
                 <View style={{ marginTop: spacing.xs }}>
-                  <Button
-                    label="Thử nghiệm Chương 2"
-                    onPress={() => setCh2DemoOpen(true)}
-                  />
+                  {locked ? (
+                    <AppText variant="caption" color={colors.faint}>
+                      Hoàn thành Chương {chapter.index - 1} để mở khóa
+                    </AppText>
+                  ) : (
+                    <Button
+                      label="Thử nghiệm Chương 2"
+                      onPress={() => setCh2DemoOpen(true)}
+                    />
+                  )}
                 </View>
               ) : null}
             </Panel>
