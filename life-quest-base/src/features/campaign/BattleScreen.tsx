@@ -29,6 +29,7 @@ import type {
 } from '@/features/campaign/boss/bossAssets';
 import { BossArena } from '@/features/campaign/boss/BossArena';
 import { BossHud } from '@/features/campaign/boss/BossHud';
+import { BattleSummaryPanel } from '@/features/campaign/BattleSummaryPanel';
 import {
   CHAPTER_1_STAGE_COUNT,
   computeAliveCultists,
@@ -63,18 +64,18 @@ function mapRejectionMessage(
     case 'skill_equip_invalid':
       return t('campaign.errors.noEquippedSkill');
     case 'battle_busy':
-      return 'Đang xử lý lượt đánh trước, vui lòng đợi.';
+      return t('campaign.errors.battleBusy');
     case 'story_item_not_owned':
-      return 'Bạn chưa sở hữu vật phẩm cốt truyện này (cần vượt ải trước đó).';
+      return t('campaign.errors.itemNotOwned');
     case 'story_item_already_used':
-      return 'Vật phẩm này đã được dùng trong trận hiện tại.';
+      return t('campaign.errors.itemAlreadyUsed');
     case 'shield_inactive':
-      return 'Boss hiện không còn Khiên để phá.';
+      return t('campaign.errors.shieldInactive');
     case 'enrage_inactive':
-      return 'Boss chưa nổi Cuồng Nộ.';
+      return t('campaign.errors.enrageInactive');
     case 'campaign_stage_mismatch':
     case 'battle_stale':
-      return 'Trạng thái ải đã thay đổi, hãy quay lại Câu chuyện để tải lại.';
+      return t('campaign.errors.stageMismatch');
     default:
       return t('campaign.errors.actionFailed');
   }
@@ -83,7 +84,11 @@ function mapRejectionMessage(
 export function BattleScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const params = useLocalSearchParams<{ replayStage?: string; unlocked?: string }>();
+  const params = useLocalSearchParams<{
+    replayStage?: string;
+    unlocked?: string;
+    noRelics?: string;
+  }>();
   const { isMobile } = useLayoutMode();
 
   const battle = useCampaignStore((state) => state.battle);
@@ -173,8 +178,8 @@ export function BattleScreen() {
       setLocalDialogue(
         hasBoss
           ? isBossEnraged
-            ? 'Ngọn lửa Hắc Hỏa sẽ thiêu rụi tất cả!'
-            : 'Hộ Thuẫn Cổ đang bảo hộ ta. Hãy thử sức đi!'
+            ? t('campaign.boss.combat.dialogueIntroEnrage')
+            : t('campaign.boss.combat.dialogueIntroShield')
           : null,
       );
       setLocalFloating(null);
@@ -182,7 +187,7 @@ export function BattleScreen() {
       setFlashKey(0);
       setPlayerLungeKey(0);
     },
-    [clearTimers],
+    [clearTimers, t],
   );
 
   const startDemoStage = useCallback(
@@ -231,7 +236,7 @@ export function BattleScreen() {
       handledReplayKeyRef.current = null;
       return;
     }
-    const replayKey = `${params.replayStage}:${params.unlocked ?? ''}`;
+    const replayKey = `${params.replayStage}:${params.unlocked ?? ''}:${params.noRelics ?? ''}`;
     if (handledReplayKeyRef.current === replayKey) {
       return;
     }
@@ -240,18 +245,24 @@ export function BattleScreen() {
       return;
     }
     handledReplayKeyRef.current = replayKey;
+    const forceNoRelics = params.noRelics === '1';
     const parsedUnlocked = params.unlocked ? Number.parseInt(params.unlocked, 10) : parsedStage;
     const unlockedCap = Number.isNaN(parsedUnlocked)
       ? parsedStage
       : Math.max(parsedStage, Math.min(CHAPTER_1_STAGE_COUNT, parsedUnlocked));
-    const replayOwned = ownedIdsFromUnlockedStages(unlockedCap);
+    const replayOwned = forceNoRelics ? [] : ownedIdsFromUnlockedStages(unlockedCap);
     setHighestUnlockedStage((prev) =>
       Math.max(prev, Math.min(CHAPTER_1_STAGE_COUNT - 1, unlockedCap)),
     );
-    setDemoOwnedItemIds((prev) => Array.from(new Set([...prev, ...replayOwned])));
-    startDemoStage(parsedStage, Array.from(new Set([...demoOwnedRef.current, ...replayOwned])));
+    if (forceNoRelics) {
+      setDemoOwnedItemIds([]);
+      startDemoStage(parsedStage, []);
+    } else {
+      setDemoOwnedItemIds((prev) => Array.from(new Set([...prev, ...replayOwned])));
+      startDemoStage(parsedStage, Array.from(new Set([...demoOwnedRef.current, ...replayOwned])));
+    }
     setDemoMode(true);
-  }, [params.replayStage, params.unlocked, startDemoStage]);
+  }, [params.noRelics, params.replayStage, params.unlocked, startDemoStage]);
 
   const activeModeDemo = demoMode || !battle;
   const activeBattle = activeModeDemo ? demoBattle : battle;
@@ -266,7 +277,7 @@ export function BattleScreen() {
         />
         <View style={styles.emptyActions}>
           <Button
-            label="Bắt đầu Story Chương 1 (Từ Ải 1)"
+            label={t('campaign.boss.combat.startDemoFromSt1')}
             onPress={() => {
               setDemoOwnedItemIds([]);
               setHighestUnlockedStage(0);
@@ -309,9 +320,9 @@ export function BattleScreen() {
   // On Boss stage (stage 5), storyItems come directly from `boss.items`.
   // On stages 1..4, display the Chapter 1 counter items with their current ownership status.
   const storyItems: readonly SpecialCounterItem[] = bossState
-    ? mapStoryItemsForUi(bossState.items, availableItemIds)
+    ? mapStoryItemsForUi(bossState.items, availableItemIds, t)
     : (CHAPTER_ONE_BOSS_STAGE.boss?.storyItems ?? []).map((item) => {
-        const meta = storyItemMeta(item.id, item.effect);
+        const meta = storyItemMeta(item.id, item.effect, t);
         const owned = activeModeDemo
           ? demoOwnedItemIds.includes(item.id)
           : getCampaignBossPreparation(
@@ -337,7 +348,7 @@ export function BattleScreen() {
 
   const phase: BossPhase = localTransitioning ? 'transition_p2' : (bossState?.phase ?? 1);
   const enemyDisplayName = hasBoss
-    ? 'Vệ Thần Hắc Hỏa'
+    ? t('campaign.boss.name')
     : t(activeBattle.enemy.nameKey, { defaultValue: activeBattle.enemy.nameKey });
 
   const viewState: BossCombatViewState = {
@@ -441,7 +452,7 @@ export function BattleScreen() {
           setLocalFloating(`-${playerHit.damage} HP`);
           setLocalFloatingTone('crit');
         } else if (runFailed) {
-          setLocalFloating('Chạy không thành!');
+          setLocalFloating(t('campaign.boss.combat.floatRunFailed'));
           setLocalFloatingTone('enemy');
         }
       } else {
@@ -454,30 +465,35 @@ export function BattleScreen() {
         );
 
         if (shieldBroken && shieldBroken.cause === 'item') {
-          setLocalFloating('💥 VỠ KHIÊN!');
+          setLocalFloating(t('campaign.boss.combat.floatShieldBroken'));
           setLocalFloatingTone('break');
-          setLocalDialogue('Không thể nào! Ngươi có Cuộn Sớ Phá Khiên Cổ?!');
+          setLocalDialogue(t('campaign.boss.combat.dialogueShieldBroken'));
         } else if (enrageSuppressed) {
           setLocalAnim('phase1Idle');
-          setLocalFloating('🧊 ÁP CHẾ CUỒNG NỘ!');
+          setLocalFloating(t('campaign.boss.combat.floatEnrageSuppressed'));
           setLocalFloatingTone('break');
-          setLocalDialogue('Sức mạnh Hắc Hỏa của ta... bị dập tắt rồi sao?!');
+          setLocalDialogue(t('campaign.boss.combat.dialogueEnrageSuppressed'));
         } else if (phaseChanged) {
           setLocalTransitioning(true);
           setLocalAnim('transition');
-          setLocalFloating('🔥 PHASE 2 · CUỒNG NỘ!');
+          setLocalFloating(t('campaign.boss.combat.floatPhase2'));
           setLocalFloatingTone('break');
-          setLocalDialogue('Ngươi chọc giận ta rồi đấy! Hắc Hỏa Cuồng Nộ!');
+          setLocalDialogue(t('campaign.boss.combat.dialoguePhase2'));
         } else if (playerHit && playerHit.type === 'player-hit') {
           if (playerHit.shieldAbsorbed > 0) {
-            setLocalFloating(`KHIÊN CẢN ${playerHit.shieldAbsorbed}! -${playerHit.damage} HP`);
+            setLocalFloating(
+              t('campaign.boss.combat.floatShieldBlocked', {
+                blocked: String(playerHit.shieldAbsorbed),
+                damage: String(playerHit.damage),
+              }),
+            );
             setLocalFloatingTone('blocked');
           } else {
             setLocalFloating(`-${playerHit.damage} HP`);
             setLocalFloatingTone('crit');
           }
         } else if (runFailed) {
-          setLocalFloating('Chạy không thành!');
+          setLocalFloating(t('campaign.boss.combat.floatRunFailed'));
           setLocalFloatingTone('enemy');
         }
       }
@@ -680,7 +696,7 @@ export function BattleScreen() {
   const earnedStoryItems = !activeModeDemo ? (summary?.earnedStoryItemIds ?? []) : [];
   const stageStoryDrop =
     !deferResultOverlay && viewState.outcome === 'victory'
-      ? getStageStoryItemDrop(viewState.stageIndex)
+      ? getStageStoryItemDrop(viewState.stageIndex, t)
       : null;
   const showArenaControls = ongoing || deferResultOverlay;
   const demoDropPending =
@@ -708,8 +724,6 @@ export function BattleScreen() {
   const playerDisplayName = character?.name ?? t('campaign.combat.you');
   const hasNextDemoStage = activeModeDemo && viewState.stageIndex < CHAPTER_1_STAGE_COUNT - 1;
   const activeRewards = !activeModeDemo ? (summary?.rewards ?? lastRewards) : null;
-  const isSettlementPending = !activeModeDemo && summary?.settlement === 'pending';
-  const isSettlementUnconfirmed = !activeModeDemo && summary?.settlement === 'unconfirmed';
 
   return (
     <Screen>
@@ -719,12 +733,22 @@ export function BattleScreen() {
             eyebrow={t('campaign.eyebrow')}
             title={
               activeModeDemo
-                ? `Chương 1 · Ải ${viewState.stageIndex + 1}/5${viewState.hasBoss ? ' (Trùm cuối)' : ''}`
+                ? t('campaign.boss.combat.demoTitle', {
+                    stage: String(viewState.stageIndex + 1),
+                    bossSuffix: viewState.hasBoss ? t('campaign.boss.combat.demoBossSuffix') : '',
+                  })
                 : t('campaign.battleTitle')
             }
             subtitle={
               activeModeDemo
-                ? `Lượt ${viewState.turn} · ${viewState.hasBoss ? 'Boss 2 Phase' : `${viewState.cultistTotal} Quái Mini`}`
+                ? viewState.hasBoss
+                  ? t('campaign.boss.combat.demoSubtitleBoss', {
+                      turn: String(viewState.turn),
+                    })
+                  : t('campaign.boss.combat.demoSubtitleCultist', {
+                      turn: String(viewState.turn),
+                      count: String(viewState.cultistTotal),
+                    })
                 : t('campaign.battleSubtitle', {
                     chapter: String(activeBattle.chapterIndex),
                     stage: String(activeBattle.stageIndex + 1),
@@ -736,7 +760,11 @@ export function BattleScreen() {
           {battle ? (
             <Button
               tone="secondary"
-              label={demoMode ? 'Về trận thật' : 'Chơi thử từ Ải 1'}
+              label={
+                demoMode
+                  ? t('campaign.boss.combat.backToRealBattle')
+                  : t('campaign.boss.combat.tryFromStage1')
+              }
               onPress={() => {
                 if (demoMode) {
                   setDemoMode(false);
@@ -758,7 +786,7 @@ export function BattleScreen() {
           {activeModeDemo ? (
             <Button
               tone="secondary"
-              label="↺ Reset ải"
+              label={t('campaign.boss.combat.resetStage')}
               onPress={() => startDemoStage(demoStageIndex)}
               disabled={inputLocked}
             />
@@ -772,9 +800,15 @@ export function BattleScreen() {
             const unlocked = idx <= highestUnlockedStage;
             const cleared = idx < highestUnlockedStage;
             const count = getChapter1CultistCount(idx);
-            const baseLabel = idx === 4 ? 'Ải 5 (Boss)' : `Ải ${idx + 1} (${count})`;
+            const baseLabel =
+              idx === 4
+                ? t('campaign.boss.combat.stageTabBoss')
+                : t('campaign.boss.combat.stageTabCultist', {
+                    stage: String(idx + 1),
+                    count: String(count),
+                  });
             const label = !unlocked
-              ? `🔒 Ải ${idx + 1}`
+              ? t('campaign.boss.prep.stageNodeLocked', { stage: String(idx + 1) })
               : cleared
                 ? `✓ ${baseLabel}`
                 : baseLabel;
@@ -796,7 +830,7 @@ export function BattleScreen() {
             <View key={idx} style={styles.stagePickerItem}>
               <Button
                 tone="secondary"
-                label={`↺ Chơi lại Ải ${idx + 1}`}
+                label={t('campaign.boss.combat.replayStageBtn', { stage: String(idx + 1) })}
                 onPress={() => {
                   const unlockedOwned = ownedIdsFromUnlockedStages(activeBattle.stageIndex);
                   setHighestUnlockedStage((prev) => Math.max(prev, activeBattle.stageIndex));
@@ -865,7 +899,7 @@ export function BattleScreen() {
         <View style={isMobile ? styles.controlsStack : styles.controlsRow}>
           <Panel style={[styles.controlPanel, styles.loadoutPanel]}>
             <AppText variant="label" color={colors.gold}>
-              Loadout & Kỹ năng
+              {t('campaign.boss.combat.loadoutHeader')}
             </AppText>
             {skillList.length > 0 ? (
               <View style={styles.skillPickRow}>
@@ -882,7 +916,7 @@ export function BattleScreen() {
               </View>
             ) : (
               <AppText variant="caption" color={colors.parchmentDim}>
-                🔒 Chưa có Kỹ năng chủ động — Mở khóa và trang bị kỹ năng ở mục Nhân vật để sử dụng.
+                {t('campaign.boss.combat.noSkillHint')}
               </AppText>
             )}
             <View style={styles.primaryActionsRow}>
@@ -891,7 +925,7 @@ export function BattleScreen() {
                   tone={viewState.normalComboCount >= 2 ? 'primary' : 'secondary'}
                   label={
                     viewState.normalComboCount >= 2
-                      ? '🔥 Đòn 3 · Đánh Nặng'
+                      ? t('campaign.boss.combat.heavyComboBtn')
                       : `${t('campaign.actions.attack')} (${viewState.normalComboCount}/2)`
                   }
                   onPress={() => act('attack')}
@@ -904,7 +938,7 @@ export function BattleScreen() {
                   label={
                     hasEquippedPowerSkill
                       ? `⚡ ${skillLabel} (-${CAMPAIGN_SKILL_MP_COST} MP)`
-                      : '🔒 Chưa có Kỹ năng'
+                      : t('campaign.boss.combat.noSkillBtn')
                   }
                   onPress={() => act('skill', activeSkillId ?? undefined)}
                   disabled={inputLocked || !canSkill}
@@ -921,20 +955,27 @@ export function BattleScreen() {
 
           <Panel style={[styles.controlPanel, styles.specialPanel]}>
             <AppText variant="label" color={colors.goldBright}>
-              Vật phẩm đặc biệt ({viewState.storyItems.filter((item) => item.owned && !item.used).length}/{viewState.storyItems.length})
+              {t('campaign.boss.combat.specialItemsHeader', {
+                ready: String(
+                  viewState.storyItems.filter((item) => item.owned && !item.used).length,
+                ),
+                total: String(viewState.storyItems.length),
+              })}
             </AppText>
             <View style={styles.itemList}>
               {viewState.storyItems.map((item) => {
                 const canTrigger = viewState.hasBoss && item.available && !inputLocked;
                 const badge = item.used
-                  ? 'ĐÃ DÙNG'
+                  ? t('campaign.boss.combat.badgeUsed')
                   : !item.owned
-                    ? `CHƯA CÓ (ẢI ${item.sourceStageIndex + 1})`
+                    ? t('campaign.boss.combat.badgeMissing', {
+                        stage: String(item.sourceStageIndex + 1),
+                      })
                     : !viewState.hasBoss
-                      ? 'DÙNG Ở ẢI 5'
+                      ? t('campaign.boss.combat.badgeBossOnly')
                       : item.available
-                        ? 'DÙNG NGAY · x1'
-                        : 'CHỜ ĐIỀU KIỆN';
+                        ? t('campaign.boss.combat.badgeReady')
+                        : t('campaign.boss.combat.badgeWaitPhase');
                 return (
                   <SpecialItemButton
                     key={item.id}
@@ -953,134 +994,62 @@ export function BattleScreen() {
           </Panel>
         </View>
       ) : (
-        <Panel style={styles.panel}>
-          <AppText variant="heading">
-            {viewState.outcome === 'victory'
-              ? t('campaign.result.victory')
-              : viewState.outcome === 'defeat'
-                ? t('campaign.result.defeat')
-                : t('campaign.result.fled')}
-          </AppText>
-          {isSettlementPending ? (
-            <AppText variant="caption" color={colors.parchmentDim}>
-              Đang lưu kết quả trận đấu...
-            </AppText>
-          ) : null}
-          {isSettlementUnconfirmed ? (
-            <AppText variant="caption" color={colors.danger}>
-              Chưa xác nhận được trạng thái lưu. Hãy quay lại Câu chuyện và kiểm tra lại tiến trình.
-            </AppText>
-          ) : null}
-          {activeRewards && !isSettlementPending && !isSettlementUnconfirmed ? (
-            <View style={styles.rewards}>
-              {activeRewards.experience > 0 ? (
-                <AppText variant="caption">
-                  {t('campaign.result.exp', { value: String(activeRewards.experience) })}
-                </AppText>
-              ) : null}
-              {activeRewards.gold > 0 ? (
-                <AppText variant="caption">
-                  {t('campaign.result.gold', { value: String(activeRewards.gold) })}
-                </AppText>
-              ) : null}
-              {activeRewards.goldLost > 0 ? (
-                <AppText variant="caption">
-                  {t('campaign.result.goldLost', { value: String(activeRewards.goldLost) })}
-                </AppText>
-              ) : null}
-              {activeRewards.lootItemId ? (
-                <AppText variant="caption">
-                  {t('campaign.result.loot', {
-                    item: t(`items.${activeRewards.lootItemId}.name`, {
-                      defaultValue: activeRewards.lootItemId,
-                    }),
-                  })}
-                </AppText>
-              ) : null}
-              {earnedStoryItems.map((itemId) => {
-                const meta = storyItemMeta(
-                  itemId,
-                  itemId === 'ch1-shield-counter' ? 'break-shield' : 'suppress-enrage',
-                );
-                return (
-                  <AppText key={itemId} variant="caption" color={colors.goldBright}>
-                    🎁 Nhận vật phẩm cốt truyện: {meta.name}
-                  </AppText>
-                );
-              })}
-            </View>
-          ) : null}
-
-          <View style={styles.emptyActions}>
-            {activeModeDemo && stageStoryDrop ? (
-              <Button
-                tone={demoDropPending ? 'primary' : 'secondary'}
-                label={
-                  demoOwnedItemIds.includes(stageStoryDrop.itemId) || pickedDemoStageItem
-                    ? `✅ Đã sở hữu ${stageStoryDrop.name} (Dùng tại Ải 5)`
-                    : `${stageStoryDrop.icon === 'scroll' ? '📜' : '🎒'} Nhặt ${stageStoryDrop.name}`
-                }
-                onPress={onPickupDemoStageItem}
-                disabled={!demoDropPending}
-              />
-            ) : null}
-            {hasNextDemoStage && viewState.outcome === 'victory' ? (
-              <Button
-                tone={demoDropPending ? 'secondary' : 'primary'}
-                label={
-                  viewState.stageIndex + 1 === 4
-                    ? 'Sang Ải 5 (Trùm cuối · 2 Phase)'
-                    : `Sang Ải ${viewState.stageIndex + 2} (${getChapter1CultistCount(viewState.stageIndex + 1)} quái)`
-                }
-                onPress={() => startDemoStage(viewState.stageIndex + 1)}
-              />
-            ) : null}
-            {!activeModeDemo &&
-            viewState.outcome === 'victory' &&
-            !isSettlementPending &&
-            !isSettlementUnconfirmed &&
-            activeBattle.stageIndex < CHAPTER_1_STAGE_COUNT - 1 ? (
-              <Button
-                label={inputLocked ? t('campaign.opening') : t('campaign.fightNext')}
-                onPress={async () => {
-                  setBusy(true);
-                  setError(null);
-                  try {
-                    await startCampaignBattle();
-                  } catch {
-                    setError(t('campaign.errors.unavailable'));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-                disabled={inputLocked}
-              />
-            ) : null}
-            {activeModeDemo ? (
-              <Button
-                tone={hasNextDemoStage && viewState.outcome === 'victory' ? 'secondary' : 'primary'}
-                label="Chơi lại ải này"
-                onPress={() => startDemoStage(viewState.stageIndex)}
-              />
-            ) : null}
-            <Button
-              tone="secondary"
-              label={t('campaign.backToRoad')}
-              onPress={() => {
-                if (!activeModeDemo) {
-                  useCampaignStore.getState().setBattle(null);
-                }
-                setDemoMode(false);
-                router.replace('/campaign');
-              }}
-            />
-          </View>
-        </Panel>
+        <BattleSummaryPanel
+          battle={activeBattle}
+          enemyName={enemyDisplayName}
+          isDemo={activeModeDemo}
+          summary={summary}
+          rewards={activeRewards}
+          earnedStoryItems={earnedStoryItems}
+          stageStoryDrop={stageStoryDrop}
+          demoDropPending={demoDropPending}
+          demoItemAlreadyOwned={
+            stageStoryDrop !== null &&
+            (demoOwnedItemIds.includes(stageStoryDrop.itemId) || pickedDemoStageItem)
+          }
+          hasNextDemoStage={hasNextDemoStage}
+          inputLocked={inputLocked}
+          onPickupDemoStageItem={onPickupDemoStageItem}
+          onNextDemoStage={() => startDemoStage(viewState.stageIndex + 1)}
+          onFightNextRealStage={() => {
+            void (async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                await startCampaignBattle();
+              } catch {
+                setError(t('campaign.errors.unavailable'));
+              } finally {
+                setBusy(false);
+              }
+            })();
+          }}
+          onReplayCurrentDemoStage={() => startDemoStage(viewState.stageIndex)}
+          onReplaySourceStageForRelic={(sourceStageIdx) => {
+            setHighestUnlockedStage((prev) => Math.max(prev, sourceStageIdx));
+            startDemoStage(sourceStageIdx);
+            setDemoMode(true);
+          }}
+          onGoQuests={() => {
+            if (!activeModeDemo) {
+              useCampaignStore.getState().setBattle(null);
+            }
+            setDemoMode(false);
+            router.replace('/quests');
+          }}
+          onReturnToRoad={() => {
+            if (!activeModeDemo) {
+              useCampaignStore.getState().setBattle(null);
+            }
+            setDemoMode(false);
+            router.replace('/campaign');
+          }}
+        />
       )}
 
       <Panel style={styles.logPanel}>
         <AppText variant="label" color={colors.parchmentDim}>
-          Diễn biến trận đấu
+          {t('campaign.boss.combat.battleLogHeader')}
         </AppText>
         <ScrollView style={styles.log}>
           {viewState.log.map((line, index) => (

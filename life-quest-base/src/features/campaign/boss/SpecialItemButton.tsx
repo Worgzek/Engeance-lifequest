@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Image, Platform, Pressable, StyleSheet, View, type ImageStyle } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -39,6 +40,7 @@ export function SpecialItemButton({
   disabled = false,
   onPress,
 }: SpecialItemButtonProps) {
+  const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
   const glowScale = useSharedValue(1);
   const canUse = charges > 0 && !disabled;
@@ -87,7 +89,8 @@ export function SpecialItemButton({
             </AppText>
             <View style={[styles.badge, canUse ? styles.badgeActive : styles.badgeUsed]}>
               <AppText variant="caption" color={canUse ? colors.ink : colors.muted}>
-                {badgeText ?? (charges > 0 ? `KHẮC CHẾ · x${charges}` : 'ĐÃ DÙNG')}
+                {badgeText ??
+                  (charges > 0 ? t('campaign.boss.combat.badgeReady') : t('campaign.boss.combat.badgeUsed'))}
               </AppText>
             </View>
           </View>

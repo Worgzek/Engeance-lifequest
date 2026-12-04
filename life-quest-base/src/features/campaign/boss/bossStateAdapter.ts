@@ -119,36 +119,58 @@ export function computeAliveCultists(total: number, hp: number, maxHp: number): 
 export function storyItemMeta(
   id: string,
   effect: CampaignStoryItemEffect,
+  t?: (key: string) => string,
 ): {
   name: string;
   description: string;
+  lore: string;
+  weaknessTag: string;
   dropLabel: string;
   icon: 'scroll' | 'pouch';
 } {
   if (id === 'ch1-shield-counter' || effect === 'break-shield') {
     return {
-      name: 'Cuộn Sớ Phá Khiên',
-      description: 'Rơi ở Ải 2 · Phá tan Khiên Cổ Đại ở Phase 1 (dùng 1 lần/trận)',
-      dropLabel: '📜 Cuộn Sớ Phá Khiên!',
+      name: t ? t('campaign.boss.items.shieldCounter.name') : 'Cuộn Sớ Phá Khiên',
+      description: t
+        ? t('campaign.boss.items.shieldCounter.shortDesc')
+        : 'Di vật Ải 2 · Phá tan Hộ Thuẫn Cổ ở Phase 1 (dùng 1 lần/trận)',
+      lore: t
+        ? t('campaign.boss.items.shieldCounter.lore')
+        : 'Bản cổ tự của đội kiểm lâm Ashwood, khắc chú giải ấn phá vỡ lớp Hộ Thuẫn giảm 50% sát thương của Vệ Thần.',
+      weaknessTag: t
+        ? t('campaign.boss.items.shieldCounter.weaknessTag')
+        : 'Khắc chế Khiên Phase 1',
+      dropLabel: t ? t('campaign.boss.items.shieldCounter.dropLabel') : '📜 Cuộn Sớ Phá Khiên!',
       icon: 'scroll',
     };
   }
   return {
-    name: 'Túi Ấn Chế Ngự',
-    description: 'Rơi ở Ải 4 · Triệt tiêu Cuồng Nộ (+5 ATK) ở Phase 2 (dùng 1 lần/trận)',
-    dropLabel: '🎒 Túi Ấn Chế Ngự!',
+    name: t ? t('campaign.boss.items.enrageCounter.name') : 'Túi Ấn Chế Ngự',
+    description: t
+      ? t('campaign.boss.items.enrageCounter.shortDesc')
+      : 'Di vật Ải 4 · Triệt tiêu Cuồng Nộ (+5 Công) ở Phase 2 (dùng 1 lần/trận)',
+    lore: t
+      ? t('campaign.boss.items.enrageCounter.lore')
+      : 'Dệt từ tro băng cổ đại, dập tắt ngọn Hắc Hỏa Cuồng Nộ ngay khi máu Vệ Thần tụt xuống dưới 50%.',
+    weaknessTag: t
+      ? t('campaign.boss.items.enrageCounter.weaknessTag')
+      : 'Khắc chế Cuồng Nộ Phase 2',
+    dropLabel: t ? t('campaign.boss.items.enrageCounter.dropLabel') : '🎒 Túi Ấn Chế Ngự!',
     icon: 'pouch',
   };
 }
 
-export function getStageStoryItemDrop(stageIndex: number): DroppedLootView | null {
+export function getStageStoryItemDrop(
+  stageIndex: number,
+  t?: (key: string) => string,
+): DroppedLootView | null {
   const match = CHAPTER_ONE_BOSS_STAGE.boss?.storyItems.find(
     (entry) => entry.sourceStageIndex === stageIndex,
   );
   if (!match) {
     return null;
   }
-  const meta = storyItemMeta(match.id, match.effect);
+  const meta = storyItemMeta(match.id, match.effect, t);
   return {
     itemId: match.id,
     icon: meta.icon,
@@ -160,9 +182,10 @@ export function getStageStoryItemDrop(stageIndex: number): DroppedLootView | nul
 export function mapStoryItemsForUi(
   items: readonly CampaignStoryItemState[],
   availableIds: ReadonlySet<string>,
+  t?: (key: string) => string,
 ): SpecialCounterItem[] {
   return items.map((item) => {
-    const meta = storyItemMeta(item.id, item.effect);
+    const meta = storyItemMeta(item.id, item.effect, t);
     return {
       id: item.id,
       name: meta.name,

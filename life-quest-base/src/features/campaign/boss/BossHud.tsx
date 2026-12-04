@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Image, Platform, StyleSheet, View, type ImageStyle } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -49,6 +50,7 @@ export function BossHud({
   cultistAlive,
   cultistTotal,
 }: BossHudProps) {
+  const { t } = useTranslation();
   const ratio = maxHp <= 0 ? 0 : Math.max(0, Math.min(1, hp / maxHp));
   const reducedMotion = useReducedMotion();
   const missingRatio = useSharedValue(1 - ratio);
@@ -85,29 +87,32 @@ export function BossHud({
 
   const isEnragedPhase = phase === 2 || phase === 'transition_p2';
   const phaseText = !hasBoss
-    ? `QUÁI MINI · CÒN ${cultistAlive}/${cultistTotal} TÍN ĐỒ`
+    ? t('campaign.boss.hud.cultistPhase', {
+        alive: String(cultistAlive),
+        total: String(cultistTotal),
+      })
     : phase === 'transition_p2'
-      ? 'CHUYỂN PHASE 2 · NỔI CUỒNG NỘ...'
+      ? t('campaign.boss.hud.transitionP2')
       : isEnragedPhase
         ? enrageState === 'suppressed'
-          ? 'PHASE 2 · TRẠNG THÁI THƯỜNG (ĐÃ ÁP CHẾ)'
-          : 'PHASE 2 · BOSS CUỒNG NỘ'
+          ? t('campaign.boss.hud.phase2Suppressed')
+          : t('campaign.boss.hud.phase2Enraged')
         : isShielded
-          ? 'PHASE 1 · HỘ THUẪN CỔ ĐANG BẬT'
-          : 'PHASE 1 · KHIÊN ĐÃ VỠ';
+          ? t('campaign.boss.hud.phase1Shielded')
+          : t('campaign.boss.hud.phase1Broken');
 
   const getBossStatusText = (): string | null => {
     if (isShielded) {
-      return '🛡️ Khiên hấp thụ 50% sát thương · Dùng Cuộn Sớ Phá Khiên (Ải 2) để phá!';
+      return t('campaign.boss.hud.hintShielded');
     }
     if (enrageState === 'active') {
-      return '🔥 Boss nổi Cuồng Nộ (+5 ATK)! Dùng Túi Ấn Chế Ngự (Ải 4) để kiềm chế!';
+      return t('campaign.boss.hud.hintEnraged');
     }
     if (enrageState === 'suppressed') {
-      return '🧊 Đã áp chế Cuồng Nộ — Boss trở về trạng thái thường!';
+      return t('campaign.boss.hud.hintSuppressed');
     }
     if (phase === 1 && !isShielded) {
-      return '💥 Khiên đã vỡ! Sát thương gây ra tối đa!';
+      return t('campaign.boss.hud.hintBroken');
     }
     return null;
   };
@@ -165,7 +170,10 @@ export function BossHud({
           <View style={styles.cultistBarWrap}>
             <ProgressBar value={hp} max={maxHp} fill={colors.danger} />
             <AppText variant="caption" color={colors.parchmentDim}>
-              Hộ vệ bóng đêm · Còn {cultistAlive}/{cultistTotal} quái
+              {t('campaign.boss.hud.cultistSub', {
+                alive: String(cultistAlive),
+                total: String(cultistTotal),
+              })}
             </AppText>
           </View>
         </View>
