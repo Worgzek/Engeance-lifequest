@@ -100,10 +100,10 @@ export function BossHud({
       return '⚔️ Phase 1: Chưa bật khiên · Đánh xuống dưới 72% HP để kích hoạt Phase 2';
     }
     if (isShielded && !counterUnlocked) {
-      return '🛡️ Phase 2 (Khiên bật): Đánh xuống 50% HP để nhận Vật phẩm phá khiên!';
+      return '🛡️ Phase 2 (Khiên bật): Cần Cuộn Sớ Phá Khiên rơi từ quái Ải 4!';
     }
     if (isShielded && counterUnlocked) {
-      return '🎁 Đã mở Ấn Phá Khiên! Bấm nút Vật phẩm đặc biệt để phá khiên!';
+      return '📜 Đang giữ Cuộn Sớ Phá Khiên! Bấm nút bên dưới để phá khiên (dùng 1 lần)!';
     }
     return '💥 Phase 3: Khiên đã vỡ tan — Tấn công dứt điểm Boss!';
   };

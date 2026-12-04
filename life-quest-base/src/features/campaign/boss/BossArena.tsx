@@ -13,6 +13,7 @@ import { ProgressBar } from '@/components/ui/ProgressBar';
 import {
   BOSS_ANIMATIONS,
   BOSS_MAP_ASSETS,
+  BOSS_UI_ASSETS,
   BOSS_VFX_ANIMATIONS,
   CULTIST_ANIMATIONS,
   KNIGHT_ANIMATIONS,
@@ -42,8 +43,10 @@ interface BossArenaProps {
   shakeKey: number;
   flashKey: number;
   playerLungeKey: number;
+  playerStrikeHoldMs?: number;
   enemyAdvancing: boolean;
   activeCultistIndex?: number | null;
+  droppedScrollVisible?: boolean;
   playerName: string;
   playerHp: number;
   playerMaxHp: number;
@@ -87,8 +90,10 @@ export function BossArena({
   shakeKey,
   flashKey,
   playerLungeKey,
+  playerStrikeHoldMs = 420,
   enemyAdvancing,
   activeCultistIndex = null,
+  droppedScrollVisible = false,
   playerName,
   playerHp,
   playerMaxHp,
@@ -101,6 +106,8 @@ export function BossArena({
   const reducedMotion = useReducedMotion();
   const heroBoxRef = useRef({ x: 24, width: 160 });
   const enemyBoxRef = useRef({ x: 340, width: 180 });
+  const strikeHoldMsRef = useRef(playerStrikeHoldMs);
+  strikeHoldMsRef.current = playerStrikeHoldMs;
 
   const shakeX = useSharedValue(0);
   const shakeY = useSharedValue(0);
@@ -156,10 +163,11 @@ export function BossArena({
     const enemyBox = enemyBoxRef.current;
     const gap = enemyBox.x - (heroBox.x + heroBox.width);
     const dashDistance = Math.max(40, Math.round(gap + (isMobile ? 24 : 38)));
+    const holdMs = Math.max(360, strikeHoldMsRef.current);
     playerLungeX.value = withSequence(
       withTiming(dashDistance, { duration: 180 }),
-      withTiming(dashDistance, { duration: 200 }),
-      withTiming(0, { duration: 260 }),
+      withTiming(dashDistance, { duration: holdMs }),
+      withTiming(0, { duration: 240 }),
     );
   }, [playerLungeKey, playerLungeX, isMobile, reducedMotion]);
 
@@ -401,6 +409,21 @@ export function BossArena({
             </View>
           ) : null}
 
+          {droppedScrollVisible ? (
+            <View style={styles.lootDropWrap}>
+              <Image
+                source={BOSS_UI_ASSETS.counterScroll}
+                resizeMode="contain"
+                style={[styles.lootDropImg, WEB_PIXEL_STYLE]}
+              />
+              <View style={styles.lootDropTag}>
+                <AppText variant="caption" color={colors.goldBright}>
+                  📜 Cuộn Sớ Phá Khiên!
+                </AppText>
+              </View>
+            </View>
+          ) : null}
+
           {vfxFrames ? (
             <View style={styles.vfxOverlay} pointerEvents="none">
               <PixelSprite
@@ -572,6 +595,24 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'rgba(196, 164, 106, 0.8)',
     backgroundColor: 'rgba(196, 164, 106, 0.16)',
+  },
+  lootDropWrap: {
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    marginRight: spacing.lg,
+    gap: 4,
+  },
+  lootDropImg: {
+    width: 64,
+    height: 56,
+  },
+  lootDropTag: {
+    backgroundColor: 'rgba(20, 16, 11, 0.92)',
+    borderWidth: 1,
+    borderColor: '#F2C14E',
+    borderRadius: radius.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
   },
   vfxOverlay: {
     position: 'absolute',

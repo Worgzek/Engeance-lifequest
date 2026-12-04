@@ -70,16 +70,20 @@ export function computeAliveCultists(total: number, hp: number, maxHp: number): 
 
 export const CHAPTER_1_COUNTER_ITEM: SpecialCounterItem = {
   id: 'ancient_seal_scroll',
-  name: 'Ấn Phá Khiên',
-  description: 'Vật phẩm khắc chế Hộ Thuẫn Cổ — phá vỡ khiên Boss ở Phase 2',
-  charges: 1,
+  name: 'Cuộn Sớ Phá Khiên',
+  description: 'Rơi khi hạ quái Ải 4 — mỗi cuộn chỉ dùng được 1 lần tại Ải 5',
+  charges: 0,
 };
 
-export function createDemoStageState(stageIndex = CHAPTER_1_STAGE_COUNT - 1): BossCombatViewState {
+export function createDemoStageState(
+  stageIndex = CHAPTER_1_STAGE_COUNT - 1,
+  carriedScrolls = 0,
+): BossCombatViewState {
   const clampedStage = Math.max(0, Math.min(CHAPTER_1_STAGE_COUNT - 1, stageIndex));
   const cultistTotal = getChapter1CultistCount(clampedStage);
   const hasBoss = isChapter1BossStage(clampedStage);
   const stageMaxHp = hasBoss ? 1000 : 90 + cultistTotal * 70;
+  const scrolls = Math.max(0, carriedScrolls);
 
   return {
     isDemo: true,
@@ -97,7 +101,7 @@ export function createDemoStageState(stageIndex = CHAPTER_1_STAGE_COUNT - 1): Bo
     playerMaxMp: 64,
     phase: 1,
     isShielded: false,
-    counterUnlocked: false,
+    counterUnlocked: scrolls > 0,
     heroAnim: 'idle',
     bossAnim: 'phase1Idle',
     activeVfx: null,
@@ -109,11 +113,11 @@ export function createDemoStageState(stageIndex = CHAPTER_1_STAGE_COUNT - 1): Bo
     outcome: 'ongoing',
     turn: 1,
     normalComboCount: 0,
-    counterItem: { ...CHAPTER_1_COUNTER_ITEM, charges: 0 },
+    counterItem: { ...CHAPTER_1_COUNTER_ITEM, charges: scrolls },
     log: [
       hasBoss
-        ? 'Ải 5 (Trùm cuối): Vệ Thần Hắc Hỏa xuất trận — Phase 1 (Chưa bật khiên)!'
-        : `Ải ${clampedStage + 1}: Xuất hiện ${cultistTotal} Tín Đồ Hắc Ám!`,
+        ? `Ải 5 (Trùm cuối): Vệ Thần Hắc Hỏa xuất trận — Phase 1 (Đang có ${scrolls} Cuộn Sớ)!`
+        : `Ải ${clampedStage + 1}: Xuất hiện ${cultistTotal} Tín Đồ Hắc Ám!${clampedStage === 3 ? ' (Hạ hết sẽ rơi Cuộn Sớ Phá Khiên)' : ''}`,
     ],
   };
 }
