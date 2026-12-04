@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Image, Platform, StyleSheet, View, type ImageStyle } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -43,6 +43,7 @@ interface BossArenaProps {
   flashKey: number;
   playerLungeKey: number;
   enemyAdvancing: boolean;
+  activeCultistIndex?: number | null;
   playerName: string;
   playerHp: number;
   playerMaxHp: number;
@@ -87,6 +88,7 @@ export function BossArena({
   flashKey,
   playerLungeKey,
   enemyAdvancing,
+  activeCultistIndex = null,
   playerName,
   playerHp,
   playerMaxHp,
@@ -97,7 +99,8 @@ export function BossArena({
 }: BossArenaProps) {
   const { isMobile } = useLayoutMode();
   const reducedMotion = useReducedMotion();
-  const [arenaWidth, setArenaWidth] = useState(520);
+  const heroBoxRef = useRef({ x: 24, width: 160 });
+  const enemyBoxRef = useRef({ x: 340, width: 180 });
 
   const shakeX = useSharedValue(0);
   const shakeY = useSharedValue(0);
@@ -149,12 +152,22 @@ export function BossArena({
     if (playerLungeKey === 0 || reducedMotion) {
       return;
     }
-    const dashDistance = Math.min(220, Math.max(70, Math.round(arenaWidth * 0.28)));
+    const heroBox = heroBoxRef.current;
+    const enemyBox = enemyBoxRef.current;
+    const gap = enemyBox.x - (heroBox.x + heroBox.width);
+    const dashDistance = Math.max(40, Math.round(gap + (isMobile ? 24 : 38)));
     playerLungeX.value = withSequence(
-      withTiming(dashDistance, { duration: 140 }),
-      withTiming(0, { duration: 240 }),
+      withTiming(dashDistance, { duration: 180 }),
+      withTiming(dashDistance, { duration: 200 }),
+      withTiming(0, { duration: 260 }),
     );
-  }, [playerLungeKey, playerLungeX, arenaWidth, reducedMotion]);
+  }, [playerLungeKey, playerLungeX, isMobile, reducedMotion]);
+
+  const cultistScale = getCultistScale(cultistTotal);
+  const cultistList = Array.from({ length: cultistAlive }, (_, idx) => idx);
+  const cultistSlotWidth = Math.round(92 * cultistScale);
+  const heroSpriteScale = isMobile ? 1.35 : 1.55;
+  const bossSpriteScale = isMobile ? 1.55 : 1.8;
 
   useEffect(() => {
     if (reducedMotion) {
@@ -162,12 +175,30 @@ export function BossArena({
       return;
     }
     if (enemyAdvancing) {
-      const dashDistance = Math.min(220, Math.max(80, Math.round(arenaWidth * 0.3)));
-      enemyAdvanceX.value = withTiming(-dashDistance, { duration: 300 });
+      const heroBox = heroBoxRef.current;
+      const enemyBox = enemyBoxRef.current;
+      const gap = enemyBox.x - (heroBox.x + heroBox.width);
+      const extraIndexOffset =
+        !hasBoss && activeCultistIndex !== null && activeCultistIndex > 0
+          ? activeCultistIndex * (cultistSlotWidth + 6)
+          : 0;
+      const dashDistance = Math.max(
+        40,
+        Math.round(gap + (isMobile ? 24 : 38) + extraIndexOffset),
+      );
+      enemyAdvanceX.value = withTiming(-dashDistance, { duration: 240 });
     } else {
-      enemyAdvanceX.value = withTiming(0, { duration: 280 });
+      enemyAdvanceX.value = withTiming(0, { duration: 240 });
     }
-  }, [enemyAdvancing, enemyAdvanceX, arenaWidth, reducedMotion]);
+  }, [
+    enemyAdvancing,
+    enemyAdvanceX,
+    hasBoss,
+    activeCultistIndex,
+    cultistSlotWidth,
+    isMobile,
+    reducedMotion,
+  ]);
 
   useEffect(() => {
     if (!floatingText) {
@@ -220,10 +251,18 @@ export function BossArena({
   const vfxFrames = activeVfx ? BOSS_VFX_ANIMATIONS[activeVfx] : null;
   const isVfxLooping = activeVfx === 'fireTrail' || activeVfx === 'meteorImpact';
 
-  const cultistScale = getCultistScale(cultistTotal);
-  const cultistList = Array.from({ length: cultistAlive }, (_, idx) => idx);
-  const heroSpriteScale = isMobile ? 1.35 : 1.55;
-  const bossSpriteScale = isMobile ? 1.55 : 1.8;
+  const isHeroActing = heroAnim === 'normalSlash' || heroAnim === 'heavySlash';
+  const isEnemyActing =
+    enemyAdvancing ||
+    activeCultistIndex !== null ||
+    cultistAnim === 'walk' ||
+    cultistAnim === 'slash' ||
+    bossAnim === 'phase1Walk' ||
+    bossAnim === 'phase2Walk' ||
+    bossAnim === 'phase1HeavyCleave' ||
+    bossAnim === 'phase1ShieldSlam' ||
+    bossAnim === 'phase2FlameTripleSlash' ||
+    bossAnim === 'phase2MeteorLeap';
 
   const floatingColor =
     floatingTone === 'break'
@@ -236,12 +275,6 @@ export function BossArena({
 
   return (
     <Animated.View
-      onLayout={(e) => {
-        const w = e.nativeEvent.layout.width;
-        if (w > 0) {
-          setArenaWidth(w);
-        }
-      }}
       style={[
         styles.arenaOuter,
         isMobile ? styles.arenaMobile : styles.arenaDesktop,
@@ -277,7 +310,13 @@ export function BossArena({
       </View>
 
       <View style={styles.stageFloor}>
-        <Animated.View style={[styles.heroSlot, playerStyle]}>
+        <Animated.View
+          onLayout={(e) => {
+            const { x, width } = e.nativeEvent.layout;
+            heroBoxRef.current = { x, width };
+          }}
+          style={[styles.heroSlot, playerStyle]}
+        >
           <View style={styles.heroShadow} pointerEvents="none" />
           <PixelSprite
             frames={heroFrames}
@@ -290,26 +329,57 @@ export function BossArena({
                   : 6
             }
             loop={isLoopingHeroAnim}
+            paused={isEnemyActing && heroAnim === 'idle'}
           />
         </Animated.View>
 
-        <Animated.View style={[styles.enemyCluster, enemyStyle]}>
+        <Animated.View
+          onLayout={(e) => {
+            const { x, width } = e.nativeEvent.layout;
+            enemyBoxRef.current = { x, width };
+          }}
+          style={[
+            styles.enemyCluster,
+            isEnemyActing ? styles.enemyClusterFront : null,
+            hasBoss ? enemyStyle : null,
+          ]}
+        >
           {cultistAlive > 0 ? (
-            <View style={styles.cultistCenter}>
+            <View style={styles.cultistFormation}>
               {cultistList.map((idx) => {
+                const isAttacker = activeCultistIndex !== null && idx === activeCultistIndex;
                 const animKey: CultistAnimationKey =
-                  idx === 0 ? cultistAnim : cultistAnim === 'death' ? 'death' : cultistAnim === 'walk' ? 'walk' : 'idle';
+                  cultistAnim === 'death'
+                    ? 'death'
+                    : isAttacker
+                      ? cultistAnim
+                      : 'idle';
                 const frames = CULTIST_ANIMATIONS[animKey];
+                const staggerBottom = idx % 2 === 1 ? 14 : 0;
+                const freezeIdle =
+                  animKey === 'idle' && (isHeroActing || (isEnemyActing && !isAttacker));
                 return (
-                  <View key={idx} style={styles.cultistSlot}>
+                  <Animated.View
+                    key={idx}
+                    style={[
+                      styles.cultistSlot,
+                      {
+                        width: cultistSlotWidth,
+                        marginBottom: staggerBottom,
+                        zIndex: isAttacker ? 30 : 10 - idx,
+                      },
+                      isAttacker ? enemyStyle : undefined,
+                    ]}
+                  >
                     <PixelSprite
                       frames={frames}
                       scale={cultistScale}
-                      fps={animKey === 'idle' ? 5 : 8}
+                      fps={animKey === 'idle' ? 5 : 9}
                       loop={animKey === 'idle' || animKey === 'walk'}
+                      paused={freezeIdle}
                       flipX
                     />
-                  </View>
+                  </Animated.View>
                 );
               })}
             </View>
@@ -324,6 +394,7 @@ export function BossArena({
                 scale={bossSpriteScale}
                 fps={bossAnim === 'transition' ? 5 : 7}
                 loop={isLoopingBossAnim}
+                paused={isHeroActing && (bossAnim === 'phase1Idle' || bossAnim === 'phase2Idle')}
                 flipX
                 onAnimationEnd={onBossAnimEnd}
               />
@@ -442,7 +513,7 @@ const styles = StyleSheet.create({
     minHeight: 150,
     alignItems: 'center',
     justifyContent: 'flex-end',
-    zIndex: 4,
+    zIndex: 6,
   },
   heroShadow: {
     position: 'absolute',
@@ -458,19 +529,23 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'flex-end',
     minHeight: 205,
-    zIndex: 3,
+    zIndex: 4,
   },
-  cultistCenter: {
-    maxWidth: 290,
+  enemyClusterFront: {
+    zIndex: 7,
+  },
+  cultistFormation: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     justifyContent: 'flex-end',
     alignItems: 'flex-end',
-    gap: 4,
+    gap: 6,
   },
   cultistSlot: {
+    height: 155,
     alignItems: 'center',
     justifyContent: 'flex-end',
+    overflow: 'visible',
   },
   bossStage: {
     position: 'relative',

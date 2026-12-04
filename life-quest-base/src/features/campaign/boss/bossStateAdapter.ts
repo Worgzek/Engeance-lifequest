@@ -40,6 +40,7 @@ export interface BossCombatViewState {
   readonly floatingTone: 'blocked' | 'break' | 'crit' | 'enemy';
   readonly outcome: CampaignBattleOutcome;
   readonly turn: number;
+  readonly normalComboCount: number;
   readonly counterItem: SpecialCounterItem;
   readonly log: readonly string[];
 }
@@ -107,6 +108,7 @@ export function createDemoStageState(stageIndex = CHAPTER_1_STAGE_COUNT - 1): Bo
     floatingTone: 'crit',
     outcome: 'ongoing',
     turn: 1,
+    normalComboCount: 0,
     counterItem: { ...CHAPTER_1_COUNTER_ITEM, charges: 0 },
     log: [
       hasBoss

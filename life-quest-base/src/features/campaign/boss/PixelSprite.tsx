@@ -9,6 +9,7 @@ interface PixelSpriteProps {
   fps?: number;
   loop?: boolean;
   flipX?: boolean;
+  paused?: boolean;
   style?: StyleProp<ViewStyle>;
   onAnimationEnd?: () => void;
 }
@@ -28,6 +29,7 @@ export function PixelSprite({
   fps = 7,
   loop = true,
   flipX = false,
+  paused = false,
   style,
   onAnimationEnd,
 }: PixelSpriteProps) {
@@ -35,7 +37,7 @@ export function PixelSprite({
 
   useEffect(() => {
     setFrameIndex(0);
-    if (frames.length <= 1) {
+    if (paused || frames.length <= 1) {
       return undefined;
     }
 
@@ -51,7 +53,7 @@ export function PixelSprite({
     }, intervalMs);
 
     return () => clearInterval(timer);
-  }, [frames, fps, loop]);
+  }, [frames, fps, loop, paused]);
 
   useEffect(() => {
     if (!loop && frames.length > 1 && frameIndex === frames.length - 1) {
