@@ -1,5 +1,6 @@
-import { CAMPAIGN_CHAPTER_STAGE_COUNTS } from '@/domain/rules';
-import type { CampaignChapter, CampaignStage } from '@/domain/types';
+import { CAMPAIGN_CHAPTER_STAGE_COUNTS, CHAPTER_ONE_BOSS_TUNING } from '@/domain/rules';
+import { campaignBossConfigSchema } from '@/domain/schemas';
+import type { CampaignBossConfig, CampaignChapter, CampaignStage } from '@/domain/types';
 
 const CHAPTER_META = [
   { id: 'campaign-ashwood', enemyPrefix: 'ash' },
@@ -10,6 +11,21 @@ const CHAPTER_META = [
 ] as const;
 
 const ENEMY_KEYS = ['wolf', 'bandit', 'shade', 'brute', 'wisp', 'scout', 'guard', 'beast'] as const;
+
+const chapterOneBossStageIndex = CAMPAIGN_CHAPTER_STAGE_COUNTS[0] - 1;
+const { maxHp, attack, defense, ...bossRules } = CHAPTER_ONE_BOSS_TUNING;
+const chapterOneBoss: CampaignBossConfig = campaignBossConfigSchema.refine(
+  ({ storyItems }) => storyItems.every(({ sourceStageIndex }) => sourceStageIndex < chapterOneBossStageIndex),
+  'Story items must be earned in a stage before the Boss.',
+).parse({
+  ...bossRules,
+  // Provisional demo configuration. Confirm source stages and entry policy with the team.
+  requiresStoryItems: false,
+  storyItems: [
+    { id: 'ch1-shield-counter', sourceStageIndex: 1, effect: 'break-shield' },
+    { id: 'ch1-enrage-counter', sourceStageIndex: 3, effect: 'suppress-enrage' },
+  ],
+});
 
 function stageRewards(chapterIndex: number, stageIndex: number): Pick<
   CampaignStage,
@@ -28,7 +44,7 @@ function buildStage(chapterIndex: number, stageIndex: number, enemyPrefix: strin
   const scale = chapterIndex * 4 + stageIndex;
   const enemyKey = ENEMY_KEYS[stageIndex % ENEMY_KEYS.length]!;
   const rewards = stageRewards(chapterIndex, stageIndex);
-  return {
+  const stage: CampaignStage = {
     id: `campaign-ch${chapterIndex}-st${stageIndex + 1}`,
     chapterIndex,
     stageIndex,
@@ -40,6 +56,10 @@ function buildStage(chapterIndex: number, stageIndex: number, enemyPrefix: strin
     },
     ...rewards,
   };
+  if (chapterIndex === 1 && stageIndex === chapterOneBossStageIndex) {
+    return { ...stage, enemy: { ...stage.enemy, maxHp, attack, defense }, boss: chapterOneBoss };
+  }
+  return stage;
 }
 
 function buildChapter(chapterIndex: number): CampaignChapter {
@@ -57,6 +77,7 @@ function buildChapter(chapterIndex: number): CampaignChapter {
 }
 
 export const CAMPAIGN_CHAPTERS: readonly CampaignChapter[] = [1, 2, 3, 4, 5].map(buildChapter);
+export const CHAPTER_ONE_BOSS_STAGE = CAMPAIGN_CHAPTERS[0]!.stages[chapterOneBossStageIndex]!;
 
 export function findCampaignChapter(index: number): CampaignChapter | null {
   return CAMPAIGN_CHAPTERS.find((chapter) => chapter.index === index) ?? null;
