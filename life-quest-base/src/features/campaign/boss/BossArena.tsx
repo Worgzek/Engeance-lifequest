@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { Image, Platform, StyleSheet, View, type ImageStyle } from 'react-native';
 import Animated, {
+  ReduceMotion,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withSequence,
@@ -88,7 +88,6 @@ interface CultistUnitProps {
   cultistSlotWidth: number;
   isHeroActing: boolean;
   isEnemyActing: boolean;
-  reducedMotion: boolean;
   enemyAdvanceX: SharedValue<number>;
 }
 
@@ -101,20 +100,21 @@ function CultistUnit({
   cultistSlotWidth,
   isHeroActing,
   isEnemyActing,
-  reducedMotion,
   enemyAdvanceX,
 }: CultistUnitProps) {
   const fadeOpacity = useSharedValue(1);
 
   useEffect(() => {
     if (isDying) {
-      fadeOpacity.value = reducedMotion
-        ? 0
-        : withDelay(520, withTiming(0, { duration: 480 }));
+      fadeOpacity.value = withDelay(
+        520,
+        withTiming(0, { duration: 480, reduceMotion: ReduceMotion.Never }),
+        ReduceMotion.Never,
+      );
     } else {
       fadeOpacity.value = 1;
     }
-  }, [isDying, reducedMotion, fadeOpacity]);
+  }, [isDying, fadeOpacity]);
 
   const slotAnimatedStyle = useAnimatedStyle(() => ({
     opacity: fadeOpacity.value,
@@ -196,7 +196,6 @@ export function BossArena({
   onVfxEnd,
 }: BossArenaProps) {
   const { isMobile } = useLayoutMode();
-  const reducedMotion = useReducedMotion();
   const heroBoxRef = useRef({ x: 24, width: 160 });
   const enemyBoxRef = useRef({ x: 340, width: 180 });
   const strikeHoldMsRef = useRef(playerStrikeHoldMs);
@@ -214,54 +213,59 @@ export function BossArena({
 
   useEffect(() => {
     if (bossDefeated) {
-      bossFadeOpacity.value = reducedMotion
-        ? 0
-        : withDelay(300, withTiming(0, { duration: 580 }));
+      bossFadeOpacity.value = withDelay(
+        300,
+        withTiming(0, { duration: 580, reduceMotion: ReduceMotion.Never }),
+        ReduceMotion.Never,
+      );
     } else {
       bossFadeOpacity.value = 1;
     }
-  }, [bossDefeated, reducedMotion, bossFadeOpacity]);
+  }, [bossDefeated, bossFadeOpacity]);
 
   useEffect(() => {
     const darkMap =
       hasBoss && (isDarkMap !== undefined ? isDarkMap : phase === 2 || phase === 'transition_p2');
-    phase2MapOpacity.value = withTiming(darkMap ? 1 : 0, { duration: 500 });
+    phase2MapOpacity.value = withTiming(darkMap ? 1 : 0, {
+      duration: 500,
+      reduceMotion: ReduceMotion.Never,
+    });
   }, [hasBoss, isDarkMap, phase, phase2MapOpacity]);
 
   useEffect(() => {
-    if (shakeKey === 0 || reducedMotion) {
+    if (shakeKey === 0) {
       return;
     }
     shakeX.value = withSequence(
-      withTiming(-11, { duration: 40 }),
-      withTiming(11, { duration: 40 }),
-      withTiming(-9, { duration: 40 }),
-      withTiming(8, { duration: 40 }),
-      withTiming(-5, { duration: 40 }),
-      withTiming(4, { duration: 40 }),
-      withTiming(0, { duration: 45 }),
+      withTiming(-11, { duration: 40, reduceMotion: ReduceMotion.Never }),
+      withTiming(11, { duration: 40, reduceMotion: ReduceMotion.Never }),
+      withTiming(-9, { duration: 40, reduceMotion: ReduceMotion.Never }),
+      withTiming(8, { duration: 40, reduceMotion: ReduceMotion.Never }),
+      withTiming(-5, { duration: 40, reduceMotion: ReduceMotion.Never }),
+      withTiming(4, { duration: 40, reduceMotion: ReduceMotion.Never }),
+      withTiming(0, { duration: 45, reduceMotion: ReduceMotion.Never }),
     );
     shakeY.value = withSequence(
-      withTiming(6, { duration: 40 }),
-      withTiming(-6, { duration: 40 }),
-      withTiming(4, { duration: 40 }),
-      withTiming(-3, { duration: 40 }),
-      withTiming(0, { duration: 50 }),
+      withTiming(6, { duration: 40, reduceMotion: ReduceMotion.Never }),
+      withTiming(-6, { duration: 40, reduceMotion: ReduceMotion.Never }),
+      withTiming(4, { duration: 40, reduceMotion: ReduceMotion.Never }),
+      withTiming(-3, { duration: 40, reduceMotion: ReduceMotion.Never }),
+      withTiming(0, { duration: 50, reduceMotion: ReduceMotion.Never }),
     );
-  }, [shakeKey, shakeX, shakeY, reducedMotion]);
+  }, [shakeKey, shakeX, shakeY]);
 
   useEffect(() => {
-    if (flashKey === 0 || reducedMotion) {
+    if (flashKey === 0) {
       return;
     }
     flashOpacity.value = withSequence(
-      withTiming(0.8, { duration: 70 }),
-      withTiming(0, { duration: 260 }),
+      withTiming(0.8, { duration: 70, reduceMotion: ReduceMotion.Never }),
+      withTiming(0, { duration: 260, reduceMotion: ReduceMotion.Never }),
     );
-  }, [flashKey, flashOpacity, reducedMotion]);
+  }, [flashKey, flashOpacity]);
 
   useEffect(() => {
-    if (playerLungeKey === 0 || reducedMotion) {
+    if (playerLungeKey === 0) {
       return;
     }
     const heroBox = heroBoxRef.current;
@@ -270,11 +274,11 @@ export function BossArena({
     const dashDistance = Math.max(40, Math.round(gap + (isMobile ? 24 : 38)));
     const holdMs = Math.max(360, strikeHoldMsRef.current);
     playerLungeX.value = withSequence(
-      withTiming(dashDistance, { duration: 260 }),
-      withTiming(dashDistance, { duration: holdMs }),
-      withTiming(0, { duration: 240 }),
+      withTiming(dashDistance, { duration: 260, reduceMotion: ReduceMotion.Never }),
+      withTiming(dashDistance, { duration: holdMs, reduceMotion: ReduceMotion.Never }),
+      withTiming(0, { duration: 240, reduceMotion: ReduceMotion.Never }),
     );
-  }, [playerLungeKey, playerLungeX, isMobile, reducedMotion]);
+  }, [playerLungeKey, playerLungeX, isMobile]);
 
   const cultistScale = getCultistScale(cultistTotal);
   const cultistList = Array.from({ length: cultistAlive }, (_, idx) => idx);
@@ -283,10 +287,6 @@ export function BossArena({
   const bossSpriteScale = isMobile ? 1.55 : 1.8;
 
   useEffect(() => {
-    if (reducedMotion) {
-      enemyAdvanceX.value = 0;
-      return;
-    }
     if (enemyAdvancing) {
       const heroBox = heroBoxRef.current;
       const enemyBox = enemyBoxRef.current;
@@ -299,9 +299,15 @@ export function BossArena({
         40,
         Math.round(gap + (isMobile ? 24 : 38) + extraIndexOffset),
       );
-      enemyAdvanceX.value = withTiming(-dashDistance, { duration: 260 });
+      enemyAdvanceX.value = withTiming(-dashDistance, {
+        duration: 260,
+        reduceMotion: ReduceMotion.Never,
+      });
     } else {
-      enemyAdvanceX.value = withTiming(0, { duration: 260 });
+      enemyAdvanceX.value = withTiming(0, {
+        duration: 260,
+        reduceMotion: ReduceMotion.Never,
+      });
     }
   }, [
     enemyAdvancing,
@@ -310,7 +316,6 @@ export function BossArena({
     activeCultistIndex,
     cultistSlotWidth,
     isMobile,
-    reducedMotion,
   ]);
 
   useEffect(() => {
@@ -320,10 +325,10 @@ export function BossArena({
     }
     floatY.value = 10;
     floatOpacity.value = 1;
-    floatY.value = withTiming(-26, { duration: 850 });
+    floatY.value = withTiming(-26, { duration: 850, reduceMotion: ReduceMotion.Never });
     floatOpacity.value = withSequence(
-      withTiming(1, { duration: 550 }),
-      withTiming(0, { duration: 350 }),
+      withTiming(1, { duration: 550, reduceMotion: ReduceMotion.Never }),
+      withTiming(0, { duration: 350, reduceMotion: ReduceMotion.Never }),
     );
   }, [floatingText, shakeKey, playerLungeKey, floatY, floatOpacity]);
 
@@ -474,7 +479,6 @@ export function BossArena({
                   cultistSlotWidth={cultistSlotWidth}
                   isHeroActing={isHeroActing}
                   isEnemyActing={isEnemyActing}
-                  reducedMotion={Boolean(reducedMotion)}
                   enemyAdvanceX={enemyAdvanceX}
                 />
               ))}

@@ -68,63 +68,73 @@ export function CampaignScreen() {
     }
   };
 
+  // On Chapter 1, BossPreparationCard IS the primary hero experience (no redundant plain text box above it!)
   const currentRoad = (
     <View style={styles.mainStack}>
-      <Panel style={styles.panel}>
-        <SectionHeader title={t('campaign.currentRoad')} />
-        <AppText variant="heading">{t(`campaign.chapters.${chapterIndex}.title`)}</AppText>
-        <AppText variant="caption" style={styles.blurb}>
-          {t(`campaign.chapters.${chapterIndex}.blurb`)}
-        </AppText>
-        <AppText variant="caption">
-          {t('campaign.stageProgress', {
-            cleared: String(Math.min(stagesCleared, stageTotal)),
-            total: String(stageTotal),
-          })}
-        </AppText>
-        <View style={styles.bar}>
-          <ProgressBar value={Math.min(stagesCleared, stageTotal)} max={Math.max(stageTotal, 1)} />
-        </View>
-        <AppText variant="caption" color={colors.parchmentDim}>
-          {t('campaign.rewardHint')}
-        </AppText>
-        {finished ? (
-          <EmptyState
-            icon="map-outline"
-            title={t('campaign.completeTitle')}
-            message={t('campaign.completeBody')}
-          />
-        ) : (
-          <Button
-            label={busy ? t('campaign.opening') : t('campaign.fightNext')}
-            onPress={onFight}
-            disabled={busy}
-          />
-        )}
-        {error ? (
-          <AppText variant="caption" color={colors.danger}>
-            {error}
+      {chapterIndex > 1 ? (
+        <Panel style={styles.panel}>
+          <SectionHeader title={t('campaign.currentRoad')} />
+          <AppText variant="heading">{t(`campaign.chapters.${chapterIndex}.title`)}</AppText>
+          <AppText variant="caption" style={styles.blurb}>
+            {t(`campaign.chapters.${chapterIndex}.blurb`)}
           </AppText>
-        ) : null}
-      </Panel>
+          <AppText variant="caption">
+            {t('campaign.stageProgress', {
+              cleared: String(Math.min(stagesCleared, stageTotal)),
+              total: String(stageTotal),
+            })}
+          </AppText>
+          <View style={styles.bar}>
+            <ProgressBar
+              value={Math.min(stagesCleared, stageTotal)}
+              max={Math.max(stageTotal, 1)}
+            />
+          </View>
+          <AppText variant="caption" color={colors.parchmentDim}>
+            {t('campaign.rewardHint')}
+          </AppText>
+          {finished ? (
+            <EmptyState
+              icon="map-outline"
+              title={t('campaign.completeTitle')}
+              message={t('campaign.completeBody')}
+            />
+          ) : (
+            <Button
+              label={busy ? t('campaign.opening') : t('campaign.fightNext')}
+              onPress={onFight}
+              disabled={busy}
+            />
+          )}
+        </Panel>
+      ) : null}
 
-      {/* Pre-Battle Preparation & Story Relics Card (Tuấn Dương) */}
       <BossPreparationCard
         progress={effectiveProgress}
         busy={busy}
+        variant="road"
         onFightCurrent={() => {
           void onFight();
+        }}
+        onOpenBossGatePreview={() => {
+          router.push('/campaign/battle?replayStage=4&unlocked=4&preBattle=1');
         }}
         onReplayStage={(stageIdx, unlockedCap) => {
           router.push(`/campaign/battle?replayStage=${stageIdx}&unlocked=${unlockedCap}`);
         }}
         onPracticeBossWithoutRelics={() => {
-          router.push('/campaign/battle?replayStage=4&unlocked=4&noRelics=1');
+          router.push('/campaign/battle?replayStage=4&unlocked=4&noRelics=1&preBattle=1');
         }}
         onEquipSkills={() => {
           router.push('/character');
         }}
       />
+
+      {error ? (
+        <AppText variant="caption" color={colors.danger}>
+          {error}
+        </AppText>
+      ) : null}
     </View>
   );
 

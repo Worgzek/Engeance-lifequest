@@ -8,13 +8,19 @@ import type {
   CampaignBattleState,
   CampaignBattleSummary,
 } from '@/domain/types';
-import { BOSS_UI_ASSETS } from '@/features/campaign/boss/bossAssets';
+import {
+  BOSS_ANIMATIONS,
+  BOSS_MAP_ASSETS,
+  BOSS_UI_ASSETS,
+  KNIGHT_ANIMATIONS,
+} from '@/features/campaign/boss/bossAssets';
 import {
   CHAPTER_1_STAGE_COUNT,
   getChapter1CultistCount,
   storyItemMeta,
   type DroppedLootView,
 } from '@/features/campaign/boss/bossStateAdapter';
+import { PixelSprite } from '@/features/campaign/boss/PixelSprite';
 import { colors, radius, spacing } from '@/theme';
 
 interface BattleSummaryPanelProps {
@@ -74,7 +80,13 @@ export function BattleSummaryPanel({
   const refreshRequired =
     !isDemo && summary?.settlement === 'confirmed' && Boolean(summary.refreshRequired);
 
-  // Story fragment unlocked upon Victory in Chapter 1
+  const usedRelicCount = battle.boss ? battle.boss.items.filter((i) => i.used).length : 0;
+  const totalRelicCount = battle.boss ? battle.boss.items.length : 0;
+  const hpPctLeft =
+    battle.player.maxHp > 0
+      ? Math.max(0, Math.round((battle.player.hp / battle.player.maxHp) * 100))
+      : 0;
+
   const getVictoryStoryFragment = (): string => {
     if (hasBoss) {
       return t('campaign.boss.summary.storyBossFinale');
@@ -88,18 +100,16 @@ export function BattleSummaryPanel({
     return t('campaign.boss.summary.storyGeneric');
   };
 
-  // Controlled template-based Battle Chronicle for Boss Finale
   const getBossChronicle = (): string | null => {
     if (!battle.boss) {
       return null;
     }
-    const usedItems = battle.boss.items.filter((item) => item.used);
-    if (usedItems.length >= 2) {
+    if (usedRelicCount >= 2) {
       return t('campaign.boss.summary.chronicleFullCounter', {
         turns: String(battle.turn),
       });
     }
-    if (usedItems.length === 1) {
+    if (usedRelicCount === 1) {
       return t('campaign.boss.summary.chroniclePartialCounter', {
         turns: String(battle.turn),
         usedCount: '1',
@@ -110,7 +120,6 @@ export function BattleSummaryPanel({
     });
   };
 
-  // Smart failure diagnosis & missing relic target stage on Defeat
   const getDefeatDiagnosis = (): { message: string; missingSourceStage: number | null } => {
     const boss = battle.boss;
     if (!boss) {
@@ -184,25 +193,63 @@ export function BattleSummaryPanel({
 
   if (outcome === 'defeat') {
     const diagnosis = getDefeatDiagnosis();
-    const bossPhaseNum = battle.boss?.phase ?? 1;
+    const boss = battle.boss;
+    const bossPhaseNum = boss?.phase ?? 1;
+    const shieldCountered = boss ? !boss.shieldActive : false;
+    const enrageCountered = boss ? boss.enrage === 'suppressed' : false;
+    const fallenKnightFrame =
+      KNIGHT_ANIMATIONS.death[KNIGHT_ANIMATIONS.death.length - 1] ?? KNIGHT_ANIMATIONS.death[0]!;
 
     return (
       <Panel style={styles.defeatPanel}>
-        <View style={styles.badgeWrapDefeat}>
-          <AppText variant="label" color={colors.ivory}>
-            💀 {t('campaign.boss.summary.defeatBadge')}
-          </AppText>
-        </View>
+        {/* Crimson Pixel-2D Defeat Diorama Header */}
+        <View style={styles.defeatHeroBanner}>
+          <Image
+            source={BOSS_MAP_ASSETS.phase2}
+            resizeMode="cover"
+            style={[styles.bannerBgImg, WEB_PIXEL_STYLE]}
+          />
+          <View style={styles.defeatVignette} />
+          <View style={styles.bannerContent}>
+            <View style={styles.bannerTextCol}>
+              <View style={styles.badgeWrapDefeat}>
+                <AppText variant="label" color={colors.ivory}>
+                  💀 {t('campaign.boss.summary.defeatBadge')}
+                </AppText>
+              </View>
+              <AppText variant="title" color={colors.ivory}>
+                {hasBoss
+                  ? t('campaign.boss.summary.bossDefeatTitle')
+                  : t('campaign.boss.summary.stageDefeatTitle', { stage: String(stageNumber) })}
+              </AppText>
+            </View>
 
-        <AppText variant="heading" color={colors.ivory}>
-          {hasBoss
-            ? t('campaign.boss.summary.bossDefeatTitle')
-            : t('campaign.boss.summary.stageDefeatTitle', { stage: String(stageNumber) })}
-        </AppText>
+            <View style={styles.defeatSpritesRow}>
+              <Image
+                source={fallenKnightFrame.source}
+                resizeMode="contain"
+                style={[styles.fallenKnightImg, WEB_PIXEL_STYLE]}
+              />
+              {hasBoss ? (
+                <PixelSprite
+                  frames={
+                    bossPhaseNum === 2 && boss?.enrage === 'active'
+                      ? BOSS_ANIMATIONS.phase2Idle
+                      : BOSS_ANIMATIONS.phase1Idle
+                  }
+                  scale={0.95}
+                  fps={5}
+                  loop
+                  flipX
+                />
+              ) : null}
+            </View>
+          </View>
+        </View>
 
         {/* Enemy Surviving HP Bar */}
         <View style={styles.survivingHpBox}>
-          <AppText variant="caption" color={colors.parchment}>
+          <AppText variant="label" color={colors.parchment}>
             {t('campaign.boss.summary.enemyHpLeft', {
               enemy: enemyName,
               hp: String(battle.enemy.hp),
@@ -212,6 +259,42 @@ export function BattleSummaryPanel({
           </AppText>
           <ProgressBar value={battle.enemy.hp} max={battle.enemy.maxHp} fill={colors.danger} />
         </View>
+
+        {/* Boss Mechanic Autopsy Checklist */}
+        {boss ? (
+          <View style={styles.autopsyGrid}>
+            <View
+              style={[
+                styles.autopsyChip,
+                shieldCountered ? styles.autopsyPass : styles.autopsyFail,
+              ]}
+            >
+              <AppText
+                variant="caption"
+                color={shieldCountered ? colors.sage : '#FFB4A8'}
+              >
+                {shieldCountered
+                  ? t('campaign.boss.summary.autopsyShieldPass')
+                  : t('campaign.boss.summary.autopsyShieldFail')}
+              </AppText>
+            </View>
+            <View
+              style={[
+                styles.autopsyChip,
+                enrageCountered ? styles.autopsyPass : styles.autopsyFail,
+              ]}
+            >
+              <AppText
+                variant="caption"
+                color={enrageCountered ? colors.sage : '#FFB4A8'}
+              >
+                {enrageCountered
+                  ? t('campaign.boss.summary.autopsyEnragePass')
+                  : t('campaign.boss.summary.autopsyEnrageFail')}
+              </AppText>
+            </View>
+          </View>
+        ) : null}
 
         {/* Settlement / Gold Loss */}
         {isSettlementPending ? (
@@ -227,7 +310,7 @@ export function BattleSummaryPanel({
         ) : rewards && rewards.goldLost > 0 ? (
           <View style={styles.rewardPillsRow}>
             <View style={styles.lossPill}>
-              <AppText variant="label" color={colors.danger}>
+              <AppText variant="label" color="#FF8A7A">
                 {t('campaign.result.goldLost', { value: String(rewards.goldLost) })}
               </AppText>
             </View>
@@ -239,7 +322,7 @@ export function BattleSummaryPanel({
           <AppText variant="label" color={colors.goldBright}>
             {t('campaign.boss.summary.diagnosisHeader')}
           </AppText>
-          <AppText variant="caption" color={colors.parchment}>
+          <AppText variant="caption" color={colors.ivory}>
             {diagnosis.message}
           </AppText>
         </View>
@@ -285,20 +368,63 @@ export function BattleSummaryPanel({
 
   return (
     <Panel style={styles.victoryPanel}>
-      <View style={styles.badgeWrapVictory}>
-        <AppText variant="label" color={colors.ink}>
-          🏆{' '}
-          {hasBoss
-            ? t('campaign.boss.summary.bossVictoryBadge')
-            : t('campaign.boss.summary.stageVictoryBadge', { stage: String(stageNumber) })}
-        </AppText>
+      {/* Golden Pixel-2D Victory Banner */}
+      <View style={styles.victoryHeroBanner}>
+        <Image
+          source={BOSS_MAP_ASSETS.phase1}
+          resizeMode="cover"
+          style={[styles.bannerBgImg, WEB_PIXEL_STYLE]}
+        />
+        <View style={styles.victoryVignette} />
+        <View style={styles.bannerContent}>
+          <View style={styles.bannerTextCol}>
+            <View style={styles.badgeWrapVictory}>
+              <AppText variant="label" color={colors.ink}>
+                🏆{' '}
+                {hasBoss
+                  ? t('campaign.boss.summary.bossVictoryBadge')
+                  : t('campaign.boss.summary.stageVictoryBadge', { stage: String(stageNumber) })}
+              </AppText>
+            </View>
+            <AppText variant="title" color={colors.goldBright}>
+              {hasBoss
+                ? t('campaign.boss.summary.bossVictoryTitle')
+                : t('campaign.boss.summary.stageVictoryTitle')}
+            </AppText>
+          </View>
+          <PixelSprite frames={KNIGHT_ANIMATIONS.idle} scale={1.15} fps={6} loop />
+        </View>
       </View>
 
-      <AppText variant="heading" color={colors.goldBright}>
-        {hasBoss
-          ? t('campaign.boss.summary.bossVictoryTitle')
-          : t('campaign.boss.summary.stageVictoryTitle')}
-      </AppText>
+      {/* Battle Performance Stats Strip */}
+      <View style={styles.metricsRow}>
+        <View style={styles.metricTile}>
+          <AppText variant="caption" color={colors.parchmentDim}>
+            {t('campaign.boss.summary.statTurns')}
+          </AppText>
+          <AppText variant="stat" color={colors.goldBright}>
+            {battle.turn}
+          </AppText>
+        </View>
+        {hasBoss ? (
+          <View style={styles.metricTile}>
+            <AppText variant="caption" color={colors.parchmentDim}>
+              {t('campaign.boss.summary.statRelicsUsed')}
+            </AppText>
+            <AppText variant="stat" color={colors.sage}>
+              {usedRelicCount}/{totalRelicCount}
+            </AppText>
+          </View>
+        ) : null}
+        <View style={styles.metricTile}>
+          <AppText variant="caption" color={colors.parchmentDim}>
+            {t('campaign.boss.summary.statHpLeft')}
+          </AppText>
+          <AppText variant="stat" color={colors.ivory}>
+            {hpPctLeft}%
+          </AppText>
+        </View>
+      </View>
 
       {/* Unlocked Story Fragment */}
       <View style={styles.storyFragmentBox}>
@@ -322,13 +448,17 @@ export function BattleSummaryPanel({
         </View>
       ) : null}
 
-      {/* Newly Earned Story Relic Showcase (Real Mode) */}
-      {!isSettlementPending && !isSettlementUnconfirmed && earnedStoryItems.length > 0 ? (
+      {/* Newly Earned Story Relic Showcase (Real Mode OR Stage 2/4 Demo Drop) */}
+      {(!isSettlementPending && !isSettlementUnconfirmed && earnedStoryItems.length > 0) ||
+      (isDemo && stageStoryDrop) ? (
         <View style={styles.earnedRelicCard}>
           <AppText variant="label" color={colors.goldBright}>
             {t('campaign.boss.summary.earnedRelicHeader')}
           </AppText>
-          {earnedStoryItems.map((itemId) => {
+          {(isDemo && stageStoryDrop
+            ? [stageStoryDrop.itemId]
+            : earnedStoryItems
+          ).map((itemId) => {
             const meta = storyItemMeta(
               itemId,
               itemId === 'ch1-shield-counter' ? 'break-shield' : 'suppress-enrage',
@@ -336,18 +466,23 @@ export function BattleSummaryPanel({
             );
             return (
               <View key={itemId} style={styles.earnedRelicRow}>
-                <Image
-                  source={
-                    meta.icon === 'pouch'
-                      ? BOSS_UI_ASSETS.lootPouch
-                      : BOSS_UI_ASSETS.counterScroll
-                  }
-                  resizeMode="contain"
-                  style={[styles.earnedRelicImg, WEB_PIXEL_STYLE]}
-                />
+                <View style={styles.earnedRelicSocket}>
+                  <Image
+                    source={
+                      meta.icon === 'pouch'
+                        ? BOSS_UI_ASSETS.lootPouch
+                        : BOSS_UI_ASSETS.counterScroll
+                    }
+                    resizeMode="contain"
+                    style={[styles.earnedRelicImg, WEB_PIXEL_STYLE]}
+                  />
+                </View>
                 <View style={styles.earnedRelicCopy}>
-                  <AppText variant="label" color={colors.ivory}>
+                  <AppText variant="heading" color={colors.ivory}>
                     {meta.name}
+                  </AppText>
+                  <AppText variant="caption" color={colors.goldBright}>
+                    {meta.weaknessTag}
                   </AppText>
                   <AppText variant="caption" color={colors.parchment}>
                     {meta.description}
@@ -371,9 +506,16 @@ export function BattleSummaryPanel({
           </AppText>
         </View>
       ) : isDemo ? (
-        <AppText variant="caption" color={colors.parchmentDim}>
-          {t('campaign.boss.summary.demoRewardsTag')}
-        </AppText>
+        <View style={styles.rewardsBox}>
+          <AppText variant="caption" color={colors.parchmentDim}>
+            {t('campaign.boss.summary.demoRewardsTag')}
+          </AppText>
+          {hasBoss ? (
+            <AppText variant="caption" color={colors.gold}>
+              {t('campaign.boss.summary.balanceProof')}
+            </AppText>
+          ) : null}
+        </View>
       ) : rewards ? (
         <View style={styles.rewardsBox}>
           <AppText variant="label" color={colors.gold}>
@@ -487,19 +629,85 @@ export function BattleSummaryPanel({
 const styles = StyleSheet.create({
   victoryPanel: {
     borderColor: colors.goldBright,
-    gap: spacing.sm,
+    backgroundColor: '#16130E',
+    gap: spacing.md,
     marginBottom: spacing.md,
   },
   defeatPanel: {
     borderColor: colors.danger,
-    backgroundColor: '#1B1210',
-    gap: spacing.sm,
+    backgroundColor: '#1A100F',
+    gap: spacing.md,
     marginBottom: spacing.md,
   },
   fledPanel: {
     borderColor: colors.lineStrong,
     gap: spacing.sm,
     marginBottom: spacing.md,
+  },
+  victoryHeroBanner: {
+    position: 'relative',
+    borderRadius: radius.xs,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    overflow: 'hidden',
+    minHeight: 118,
+    justifyContent: 'center',
+  },
+  defeatHeroBanner: {
+    position: 'relative',
+    borderRadius: radius.xs,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    overflow: 'hidden',
+    minHeight: 118,
+    justifyContent: 'center',
+  },
+  bannerBgImg: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+  },
+  victoryVignette: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(22, 18, 10, 0.76)',
+  },
+  defeatVignette: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(34, 12, 10, 0.78)',
+  },
+  bannerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    gap: spacing.md,
+    zIndex: 2,
+  },
+  bannerTextCol: {
+    flex: 1,
+    gap: 6,
+  },
+  defeatSpritesRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: spacing.xs,
+  },
+  fallenKnightImg: {
+    width: 68,
+    height: 54,
   },
   badgeWrapVictory: {
     alignSelf: 'flex-start',
@@ -524,10 +732,25 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: radius.xs,
   },
-  storyFragmentBox: {
-    backgroundColor: '#211B11',
+  metricsRow: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
+  metricTile: {
+    flex: 1,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: colors.goldDeep,
+    borderColor: colors.lineStrong,
+    borderRadius: radius.xs,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    alignItems: 'center',
+    gap: 2,
+  },
+  storyFragmentBox: {
+    backgroundColor: '#221B11',
+    borderWidth: 1,
+    borderColor: colors.gold,
     borderRadius: radius.xs,
     padding: spacing.md,
     gap: spacing.xs,
@@ -544,9 +767,9 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   earnedRelicCard: {
-    backgroundColor: '#261E11',
-    borderWidth: 1,
-    borderColor: colors.gold,
+    backgroundColor: '#251D10',
+    borderWidth: 2,
+    borderColor: colors.goldBright,
     borderRadius: radius.xs,
     padding: spacing.md,
     gap: spacing.sm,
@@ -556,9 +779,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
   },
+  earnedRelicSocket: {
+    width: 56,
+    height: 56,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    borderRadius: radius.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   earnedRelicImg: {
-    width: 44,
-    height: 38,
+    width: 42,
+    height: 36,
   },
   earnedRelicCopy: {
     flex: 1,
@@ -579,19 +812,19 @@ const styles = StyleSheet.create({
   },
   rewardPill: {
     paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: radius.xs,
     borderWidth: 1,
-    borderColor: colors.lineStrong,
+    borderColor: colors.goldDeep,
     backgroundColor: colors.surface,
   },
   lossPill: {
     paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: radius.xs,
     borderWidth: 1,
     borderColor: colors.danger,
-    backgroundColor: '#281412',
+    backgroundColor: '#2C1412',
   },
   survivingHpBox: {
     backgroundColor: colors.surfaceMuted,
@@ -601,8 +834,28 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     gap: spacing.xs,
   },
+  autopsyGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  autopsyChip: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.xs,
+    borderWidth: 1,
+  },
+  autopsyPass: {
+    backgroundColor: '#152215',
+    borderColor: colors.sage,
+  },
+  autopsyFail: {
+    backgroundColor: '#2C1412',
+    borderColor: colors.danger,
+  },
   diagnosisBox: {
-    backgroundColor: '#281513',
+    backgroundColor: '#261412',
     borderWidth: 1,
     borderColor: colors.danger,
     borderRadius: radius.xs,
@@ -618,6 +871,5 @@ const styles = StyleSheet.create({
   },
   actionsStack: {
     gap: spacing.xs,
-    marginTop: spacing.xs,
   },
 });

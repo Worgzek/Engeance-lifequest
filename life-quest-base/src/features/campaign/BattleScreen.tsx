@@ -13,7 +13,10 @@ import {
   availableCampaignStoryItems,
   getCampaignBossPreparation,
 } from '@/domain/services/bossCombatService';
-import { resolveCampaignAction } from '@/domain/services/combatService';
+import {
+  defaultCampaignProgress,
+  resolveCampaignAction,
+} from '@/domain/services/combatService';
 import { adventureBonus } from '@/domain/services/skillService';
 import type {
   CAMPAIGN_ACTION_REJECTIONS,
@@ -30,6 +33,7 @@ import type {
 import { BossArena } from '@/features/campaign/boss/BossArena';
 import { BossHud } from '@/features/campaign/boss/BossHud';
 import { BattleSummaryPanel } from '@/features/campaign/BattleSummaryPanel';
+import { BossPreparationCard } from '@/features/campaign/BossPreparationCard';
 import {
   CHAPTER_1_STAGE_COUNT,
   computeAliveCultists,
@@ -88,6 +92,7 @@ export function BattleScreen() {
     replayStage?: string;
     unlocked?: string;
     noRelics?: string;
+    preBattle?: string;
   }>();
   const { isMobile } = useLayoutMode();
 
@@ -120,6 +125,7 @@ export function BattleScreen() {
   const [dyingCultistIndices, setDyingCultistIndices] = useState<number[]>([]);
   const [bossDefeatedVisual, setBossDefeatedVisual] = useState(false);
   const [deferResultOverlay, setDeferResultOverlay] = useState(false);
+  const [showBossGate, setShowBossGate] = useState(false);
 
   // Unified visual overlay state driven by CampaignBattleState.events (for both real & demo modes)
   const [localTransitioning, setLocalTransitioning] = useState(false);
@@ -169,6 +175,7 @@ export function BattleScreen() {
       setDyingCultistIndices([]);
       setBossDefeatedVisual(false);
       setDeferResultOverlay(false);
+      setShowBossGate(hasBoss && initialEventsCount <= 1);
       setLocalTransitioning(false);
       setLocalComboCount(0);
       setLocalHeroAnim('idle');
@@ -848,8 +855,42 @@ export function BattleScreen() {
         </View>
       ) : null}
 
-      <View style={styles.combatStack}>
-        <BossHud
+      {viewState.hasBoss && ongoing && showBossGate ? (
+        <BossPreparationCard
+          progress={
+            progress ?? {
+              ...defaultCampaignProgress(activeBattle.playerId, ''),
+              stagesCleared: activeBattle.stageIndex,
+            }
+          }
+          busy={inputLocked}
+          variant="gate"
+          overrideOwnedItemIds={
+            bossState ? bossState.items.filter((item) => item.owned).map((item) => item.id) : undefined
+          }
+          isDemoGate={activeModeDemo}
+          onToggleDemoRelics={(fullRelics) => {
+            const nextIds = fullRelics ? ownedIdsFromUnlockedStages(CHAPTER_1_STAGE_COUNT - 1) : [];
+            setDemoOwnedItemIds(nextIds);
+            startDemoStage(CHAPTER_1_STAGE_COUNT - 1, nextIds);
+          }}
+          onFightCurrent={() => setShowBossGate(false)}
+          onCommenceGateBattle={() => setShowBossGate(false)}
+          onReplayStage={(stageIdx) => {
+            setHighestUnlockedStage((prev) => Math.max(prev, stageIdx));
+            startDemoStage(stageIdx);
+            setDemoMode(true);
+          }}
+          onPracticeBossWithoutRelics={() => {
+            setDemoOwnedItemIds([]);
+            startDemoStage(CHAPTER_1_STAGE_COUNT - 1, []);
+          }}
+          onEquipSkills={() => router.push('/character')}
+        />
+      ) : (
+        <>
+          <View style={styles.combatStack}>
+            <BossHud
           bossName={viewState.bossName}
           hp={viewState.bossHp}
           maxHp={viewState.bossMaxHp}
@@ -1059,6 +1100,8 @@ export function BattleScreen() {
           ))}
         </ScrollView>
       </Panel>
+        </>
+      )}
 
       {error ? (
         <AppText variant="caption" color={colors.danger}>

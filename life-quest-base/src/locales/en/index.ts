@@ -1409,6 +1409,23 @@ export const en = {
         equipSkillCta: 'Equip Active Skills →',
         fightBossCta: '⚔️ Challenge Blackflame Warden',
         practiceMissingCta: 'Demo: Test Boss Without Relics',
+        phase1Tab: '🛡️ Phase 1 · Shield',
+        phase2Tab: '🔥 Phase 2 · Enrage',
+        phase1IntelTitle: 'Phase 1 (100% → 51% HP) · Ancient Shield',
+        phase1IntelDesc:
+          'Halves all Attack & Skill damage (−50%). Shatter it with the Shield-Break Scroll from Stage 2!',
+        phase2IntelTitle: 'Phase 2 (≤ 50% HP) · Blackflame Enrage',
+        phase2IntelDesc:
+          'Drops shield and gains +5 ATK Flame Triple Slash. Quell it with the Enrage-Seal Pouch from Stage 4!',
+        vsLabel: 'VS',
+        heroReadyTag: 'LV.{{level}} · ADVENTURER',
+        readinessLabel: 'BOSS COUNTER READINESS',
+        counterLinkLabel: 'DIRECT WEAKNESS COUNTER',
+        openBossBriefingCta: '🔥 Preview Stage 5 Boss Pre-Battle',
+        gateBadge: 'STAGE 5/5 · PRE-BATTLE BRIEFING',
+        gateStartFightCta: '⚔️ COMMENCE BOSS BATTLE',
+        gatePresetFull: '🎒 Demo: Full 2/2 Relics',
+        gatePresetMissing: '⚠️ Demo: Missing Relics (0/2)',
       },
       items: {
         shieldCounter: {
@@ -1531,6 +1548,13 @@ export const en = {
           'Save status uncertain — rewards are withheld to prevent duplicates. Return to Story to verify your saved stage.',
         settlementRefreshHint:
           'Progress saved! Re-open Character or Inventory if newly earned items are still syncing.',
+        autopsyShieldPass: '✓ Phase 1 Ancient Shield countered',
+        autopsyShieldFail: '✗ Phase 1 Shield (−50% DMG) left uncountered',
+        autopsyEnragePass: '✓ Phase 2 Blackflame Enrage suppressed',
+        autopsyEnrageFail: '✗ Phase 2 Enrage (+5 ATK) left active',
+        statTurns: 'Turns',
+        statRelicsUsed: 'Relics Used',
+        statHpLeft: 'HP Remaining',
       },
     },
   },

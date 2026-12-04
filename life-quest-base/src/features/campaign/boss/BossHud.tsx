@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 import { Image, Platform, StyleSheet, View, type ImageStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Animated, {
+  ReduceMotion,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSequence,
@@ -52,30 +52,33 @@ export function BossHud({
 }: BossHudProps) {
   const { t } = useTranslation();
   const ratio = maxHp <= 0 ? 0 : Math.max(0, Math.min(1, hp / maxHp));
-  const reducedMotion = useReducedMotion();
   const missingRatio = useSharedValue(1 - ratio);
   const badgePulse = useSharedValue(1);
 
   useEffect(() => {
     const target = 1 - ratio;
-    missingRatio.value = reducedMotion ? target : withTiming(target, { duration: 280 });
-  }, [missingRatio, ratio, reducedMotion]);
+    missingRatio.value = withTiming(target, {
+      duration: 280,
+      reduceMotion: ReduceMotion.Never,
+    });
+  }, [missingRatio, ratio]);
 
   useEffect(() => {
-    if (reducedMotion) {
-      badgePulse.value = 1;
-      return;
-    }
     if (isShielded || enrageState === 'active') {
       badgePulse.value = withRepeat(
-        withSequence(withTiming(0.76, { duration: 600 }), withTiming(1, { duration: 600 })),
+        withSequence(
+          withTiming(0.76, { duration: 600, reduceMotion: ReduceMotion.Never }),
+          withTiming(1, { duration: 600, reduceMotion: ReduceMotion.Never }),
+        ),
         -1,
         true,
+        undefined,
+        ReduceMotion.Never,
       );
     } else {
-      badgePulse.value = withTiming(1, { duration: 200 });
+      badgePulse.value = withTiming(1, { duration: 200, reduceMotion: ReduceMotion.Never });
     }
-  }, [badgePulse, isShielded, enrageState, reducedMotion]);
+  }, [badgePulse, isShielded, enrageState]);
 
   const maskAnimatedStyle = useAnimatedStyle(() => ({
     width: `${missingRatio.value * FILL_WIDTH_PCT}%`,

@@ -1411,6 +1411,23 @@ export const vi: Locale = {
         equipSkillCta: 'Trang bị Kỹ năng →',
         fightBossCta: '⚔️ Khiêu chiến Vệ Thần Hắc Hỏa',
         practiceMissingCta: 'Demo: Thử đánh Boss khi thiếu vật phẩm',
+        phase1Tab: '🛡️ Phase 1 · Hộ Thuẫn',
+        phase2Tab: '🔥 Phase 2 · Cuồng Nộ',
+        phase1IntelTitle: 'Phase 1 (100% → 51% HP) · Hộ Thuẫn Cổ',
+        phase1IntelDesc:
+          'Giảm 50% sát thương từ Đánh thường & Kỹ năng. Hãy phá vỡ bằng Cuộn Sớ Phá Khiên nhặt ở Ải 2!',
+        phase2IntelTitle: 'Phase 2 (≤ 50% HP) · Hắc Hỏa Cuồng Nộ',
+        phase2IntelDesc:
+          'Mất khiên nhưng tăng mạnh +5 Công (Tam Liên Hắc Hỏa). Hãy dập tắt bằng Túi Ấn Chế Ngự nhặt ở Ải 4!',
+        vsLabel: 'ĐỐI ĐẦU',
+        heroReadyTag: 'CẤP {{level}} · MẠO HIỂM GIẢ',
+        readinessLabel: 'MỨC ĐỘ SẴN SÀNG KHẮC CHẾ',
+        counterLinkLabel: 'KHẮC CHẾ ĐIỂM YẾU',
+        openBossBriefingCta: '🔥 Mở Màn Chuẩn Bị Trùm Cuối (Ải 5)',
+        gateBadge: 'ẢI 5/5 · MÀN CHUẨN BỊ TRƯỚC TRẬN TRÙM',
+        gateStartFightCta: '⚔️ BẮT ĐẦU GIAO CHIẾN',
+        gatePresetFull: '🎒 Demo: Đủ 2/2 Di vật',
+        gatePresetMissing: '⚠️ Demo: Thiếu Di vật (0/2)',
       },
       items: {
         shieldCounter: {
@@ -1533,6 +1550,13 @@ export const vi: Locale = {
           'Chưa xác nhận được trạng thái lưu — tạm giữ phần thưởng để tránh nhân đôi. Hãy về Câu chuyện kiểm tra lại tiến trình.',
         settlementRefreshHint:
           'Đã lưu tiến trình! Hãy mở lại Nhân vật hoặc Túi đồ nếu vật phẩm mới chưa kịp hiển thị.',
+        autopsyShieldPass: '✓ Đã khắc chế Hộ Thuẫn Cổ Phase 1',
+        autopsyShieldFail: '✗ Chưa khắc chế Hộ Thuẫn Cổ Phase 1 (−50% DMG)',
+        autopsyEnragePass: '✓ Đã áp chế Hắc Hỏa Cuồng Nộ Phase 2',
+        autopsyEnrageFail: '✗ Chưa áp chế Hắc Hỏa Cuồng Nộ Phase 2 (+5 Công)',
+        statTurns: 'Số lượt',
+        statRelicsUsed: 'Di vật đã dùng',
+        statHpLeft: 'HP trụ lại',
       },
     },
   },
