@@ -147,7 +147,15 @@ function CultistUnit({
       <PixelSprite
         frames={frames}
         scale={cultistScale}
-        fps={animKey === 'death' ? 8 : animKey === 'idle' ? 5 : 9}
+        fps={
+          animKey === 'death'
+            ? 8
+            : animKey === 'walk'
+              ? 12
+              : animKey === 'slash'
+                ? 11
+                : 5
+        }
         loop={animKey === 'idle' || animKey === 'walk'}
         paused={freezeIdle}
         flipX
@@ -262,7 +270,7 @@ export function BossArena({
     const dashDistance = Math.max(40, Math.round(gap + (isMobile ? 24 : 38)));
     const holdMs = Math.max(360, strikeHoldMsRef.current);
     playerLungeX.value = withSequence(
-      withTiming(dashDistance, { duration: 180 }),
+      withTiming(dashDistance, { duration: 260 }),
       withTiming(dashDistance, { duration: holdMs }),
       withTiming(0, { duration: 240 }),
     );
@@ -291,9 +299,9 @@ export function BossArena({
         40,
         Math.round(gap + (isMobile ? 24 : 38) + extraIndexOffset),
       );
-      enemyAdvanceX.value = withTiming(-dashDistance, { duration: 240 });
+      enemyAdvanceX.value = withTiming(-dashDistance, { duration: 260 });
     } else {
-      enemyAdvanceX.value = withTiming(0, { duration: 240 });
+      enemyAdvanceX.value = withTiming(0, { duration: 260 });
     }
   }, [
     enemyAdvancing,
@@ -432,9 +440,9 @@ export function BossArena({
             scale={heroSpriteScale}
             fps={
               heroAnim === 'heavySlash' || heroAnim === 'normalSlash'
-                ? 11
+                ? 13
                 : heroAnim === 'walk'
-                  ? 9
+                  ? 14
                   : 6
             }
             loop={isLoopingHeroAnim}
@@ -480,7 +488,15 @@ export function BossArena({
               <PixelSprite
                 frames={bossFrames}
                 scale={bossSpriteScale}
-                fps={bossAnim === 'transition' ? 5 : 7}
+                fps={
+                  bossAnim === 'transition'
+                    ? 6
+                    : bossAnim === 'phase1Walk' || bossAnim === 'phase2Walk'
+                      ? 11
+                      : bossAnim === 'phase1Idle' || bossAnim === 'phase2Idle'
+                        ? 5
+                        : 10
+                }
                 loop={isLoopingBossAnim}
                 paused={isHeroActing && (bossAnim === 'phase1Idle' || bossAnim === 'phase2Idle')}
                 flipX

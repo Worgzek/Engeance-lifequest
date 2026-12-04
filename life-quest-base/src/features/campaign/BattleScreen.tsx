@@ -382,7 +382,7 @@ export function BattleScreen() {
     const isRun = request.type === 'run';
     const isUseItem = request.type === 'use-item';
     const isRealHeavy = isUseItem || request.type === 'skill' || (request.type === 'attack' && localComboCount >= 2);
-    const returnStartMs = 180 + strikeHoldMs;
+    const returnStartMs = 260 + strikeHoldMs;
     const returnDoneMs = returnStartMs + 240;
 
     const newEvents = nextBattle.events.slice(seenEventCountRef.current);
@@ -419,7 +419,7 @@ export function BattleScreen() {
     const bossKilled = prevHasBoss && nextBattle.outcome === 'victory';
     const hasMonsterDeath = killedIndices.length > 0 || bossKilled;
 
-    const impactDelay = isRun ? 60 : 340;
+    const impactDelay = isRun ? 60 : 400;
     schedule(() => {
       if (isRealHeavy || phaseChanged || shieldBroken || enrageSuppressed) {
         setFlashKey((k) => k + 1);
@@ -477,7 +477,7 @@ export function BattleScreen() {
     const effectiveReturnDoneMs = isRun ? 120 : returnDoneMs;
     if (!isRun) {
       schedule(() => {
-        setLocalHeroAnim('idle');
+        setLocalHeroAnim('walk');
         setLocalVfx(null);
         // Play monster death animation & gradual fade-out AFTER character finishes attack animation
         if (killedIndices.length > 0) {
@@ -569,10 +569,10 @@ export function BattleScreen() {
               setLocalAnim(settledBossPhase === 2 ? 'phase2Idle' : 'phase1Idle');
               setLocalCultistAnim('idle');
               setBusy(false);
-            }, 320);
-          }, 360);
-        }, 300);
-      }, phaseChanged ? 340 : 200);
+            }, 260);
+          }, 340);
+        }, 260);
+      }, phaseChanged ? 280 : 140);
     }, settleMs);
   };
 
@@ -587,7 +587,7 @@ export function BattleScreen() {
     const isUseItem = request.type === 'use-item';
     const isComboHeavy = request.type === 'attack' && localComboCount >= 2;
     const isHeavy = isUseItem || request.type === 'skill' || isComboHeavy;
-    const holdMs = isHeavy ? 680 : 420;
+    const holdMs = isHeavy ? 540 : 380;
 
     if (!isRun) {
       if (!hasBoss) {
@@ -602,7 +602,7 @@ export function BattleScreen() {
       setLocalHeroAnim('walk');
       schedule(() => {
         setLocalHeroAnim(isHeavy ? 'heavySlash' : 'normalSlash');
-      }, 180);
+      }, 260);
     } else {
       setLocalHeroAnim('walk');
     }

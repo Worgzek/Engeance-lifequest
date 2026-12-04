@@ -22,8 +22,18 @@ export const BOSS_ANIMATIONS = {
   phase1Idle: [
     {
       source: require('../../../../assets/chapter_1/characters/monster/boss_sprites/phase1/idle/idle_01.png') as ImageSourcePropType,
-      width: 114,
-      height: 106,
+      width: 112,
+      height: 112,
+    },
+    {
+      source: require('../../../../assets/chapter_1/characters/monster/boss_sprites/phase1/idle/idle_02.png') as ImageSourcePropType,
+      width: 112,
+      height: 112,
+    },
+    {
+      source: require('../../../../assets/chapter_1/characters/monster/boss_sprites/phase1/idle/idle_03.png') as ImageSourcePropType,
+      width: 112,
+      height: 112,
     },
   ],
   phase1Walk: [
