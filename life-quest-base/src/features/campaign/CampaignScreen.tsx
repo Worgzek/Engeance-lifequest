@@ -47,6 +47,7 @@ export function CampaignScreen() {
   const stagesCleared = progress?.stagesCleared ?? 0;
   const stageTotal = campaignStageCount(chapterIndex);
   const finished = Boolean(progress) && nextPlayableStage(progress!) === null;
+  const chapter1ClearedCount = chapterIndex > 1 ? 5 : Math.min(stagesCleared, 5);
 
   const onFight = async () => {
     setBusy(true);
@@ -85,6 +86,40 @@ export function CampaignScreen() {
       ) : (
         <Button label={busy ? t('campaign.opening') : t('campaign.fightNext')} onPress={onFight} disabled={busy} />
       )}
+      {chapter1ClearedCount > 0 ? (
+        <View style={styles.replaySection}>
+          <AppText variant="label" color={colors.gold}>
+            Chơi lại ải Chương 1 đã vượt
+          </AppText>
+          <View style={styles.replayGrid}>
+            {[0, 1, 2, 3, 4].map((idx) => {
+              const isCleared = idx < chapter1ClearedCount;
+              const isCurrent = chapterIndex === 1 && idx === stagesCleared;
+              const label = isCleared
+                ? `✓ Chơi lại Ải ${idx + 1}`
+                : isCurrent
+                  ? `⚔️ Ải ${idx + 1} (Hiện tại)`
+                  : `🔒 Ải ${idx + 1}`;
+              return (
+                <View key={idx} style={styles.replayItem}>
+                  <Button
+                    tone={isCleared ? 'secondary' : isCurrent ? 'primary' : 'secondary'}
+                    label={label}
+                    disabled={busy || (!isCleared && !isCurrent)}
+                    onPress={() => {
+                      if (isCurrent) {
+                        void onFight();
+                      } else if (isCleared) {
+                        router.push(`/campaign/battle?replayStage=${idx}&unlocked=${chapter1ClearedCount}`);
+                      }
+                    }}
+                  />
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
       {error ? (
         <AppText variant="caption" color={colors.danger}>
           {error}
@@ -149,6 +184,19 @@ const styles = StyleSheet.create({
   },
   bar: {
     marginVertical: spacing.sm,
+  },
+  replaySection: {
+    marginTop: spacing.sm,
+    gap: spacing.xs,
+  },
+  replayGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  replayItem: {
+    flexGrow: 1,
+    minWidth: 130,
   },
   chapters: {
     gap: spacing.sm,
