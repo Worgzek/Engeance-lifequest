@@ -6,9 +6,16 @@ import {
   CAMPAIGN_SKILL_MP_COST,
 } from '@/domain/rules';
 import { campaignStageCount, findCampaignStage } from '@/domain/catalog/campaign';
+import {
+  activateCampaignStoryItem,
+  advanceCampaignBossPhase,
+  createCampaignBossState,
+  getCampaignBossPreparation,
+} from '@/domain/services/bossCombatService';
 import { equippedItems, getEffectiveStats } from '@/domain/services/statsService';
 import type {
   CampaignAction,
+  CampaignActionRequest,
   CampaignBattleRewards,
   CampaignBattleState,
   CampaignCombatant,
@@ -107,49 +114,57 @@ export function startCampaignBattle(
   if (!stage) {
     throw new DomainError('campaign_complete');
   }
+  const boss = stage.boss
+    ? createCampaignBossState(
+      stage.boss,
+      getCampaignBossPreparation(progress).items.filter(({ owned }) => owned).map(({ id }) => id),
+    )
+    : null;
   return {
+    playerId: progress.playerId,
     chapterIndex: stage.chapterIndex,
     stageIndex: stage.stageIndex,
     stageId: stage.id,
     player: buildPlayerCombatant(character, inventory, items, bonus, unlockedSkills),
     enemy: buildEnemyCombatant(stage),
     outcome: 'ongoing',
+    boss,
+    events: [{ type: 'battle-start', turn: 1 }],
     log: ['campaign.log.battle_start'],
     turn: 1,
   };
 }
 
-function appendLog(state: CampaignBattleState, line: string): CampaignBattleState {
-  return { ...state, log: [...state.log, line] };
+function endBattle(
+  state: CampaignBattleState,
+  outcome: Exclude<CampaignBattleState['outcome'], 'ongoing'>,
+): CampaignBattleState {
+  return {
+    ...state,
+    outcome,
+    log: [...state.log, `campaign.log.${outcome}`],
+    events: [...state.events, { type: 'battle-ended', outcome, turn: state.turn }],
+  };
 }
 
 function enemyStrike(state: CampaignBattleState, variance: number): CampaignBattleState {
-  if (state.outcome !== 'ongoing') {
-    return state;
-  }
-  const hit = damageRoll(state.enemy.attack, state.player.defense, variance);
-  const hp = Math.max(0, state.player.hp - hit);
-  let next = appendLog(
-    {
-      ...state,
-      player: { ...state.player, hp },
-    },
-    'campaign.log.enemy_hit',
-  );
-  if (hp <= 0) {
-    next = { ...next, outcome: 'defeat', log: [...next.log, 'campaign.log.defeat'] };
-  }
-  return next;
+  const bonus = state.boss?.enrage === 'active' ? state.boss.config.enrageAttackBonus : 0;
+  const damage = Math.min(state.player.hp, damageRoll(state.enemy.attack + bonus, state.player.defense, variance));
+  const hp = state.player.hp - damage;
+  const next: CampaignBattleState = {
+    ...state,
+    player: { ...state.player, hp },
+    log: [...state.log, 'campaign.log.enemy_hit'],
+    events: [...state.events, { type: 'enemy-hit', damage, turn: state.turn }],
+  };
+  return hp === 0 ? endBattle(next, 'defeat') : next;
 }
 
 function afterPlayerAction(state: CampaignBattleState, variance: number): CampaignBattleState {
-  if (state.outcome !== 'ongoing') {
-    return state;
-  }
   if (state.enemy.hp <= 0) {
-    return appendLog({ ...state, outcome: 'victory' }, 'campaign.log.victory');
+    return endBattle(state, 'victory');
   }
-  return enemyStrike({ ...state, turn: state.turn + 1 }, variance);
+  return { ...enemyStrike(advanceCampaignBossPhase(state), variance), turn: state.turn + 1 };
 }
 
 export function skillDamage(skillId: string, player: CampaignCombatant, level = 1): number {
@@ -211,7 +226,7 @@ export function skillDamage(skillId: string, player: CampaignCombatant, level = 
 
 export function resolveCampaignAction(
   state: CampaignBattleState,
-  action: CampaignAction,
+  action: CampaignAction | Extract<CampaignActionRequest, { type: 'use-item' }>,
   skillId: string | null,
   skillLevel: number,
   roll: number,
@@ -222,6 +237,10 @@ export function resolveCampaignAction(
   }
   const variance = Math.floor((roll * 5) % 5) - 2;
 
+  if (typeof action === 'object' && action?.type === 'use-item') {
+    return afterPlayerAction(activateCampaignStoryItem(state, action.itemId), variance);
+  }
+
   if (action === 'run') {
     const chance = clamp(
       CAMPAIGN_RUN_BASE_CHANCE +
@@ -231,12 +250,17 @@ export function resolveCampaignAction(
       CAMPAIGN_RUN_MAX_CHANCE,
     );
     if (roll < chance) {
-      return appendLog({ ...state, outcome: 'fled' }, 'campaign.log.fled');
+      return endBattle(state, 'fled');
     }
-    const failed = appendLog(state, 'campaign.log.run_failed');
-    return enemyStrike({ ...failed, turn: failed.turn + 1 }, variance);
+    const failed: CampaignBattleState = {
+      ...state,
+      log: [...state.log, 'campaign.log.run_failed'],
+      events: [...state.events, { type: 'run-failed', turn: state.turn }],
+    };
+    return { ...enemyStrike(failed, variance), turn: state.turn + 1 };
   }
 
+  let hit: number;
   if (action === 'skill') {
     if (!skillId) {
       throw new DomainError('skill_equip_invalid');
@@ -244,25 +268,33 @@ export function resolveCampaignAction(
     if (state.player.mp < CAMPAIGN_SKILL_MP_COST) {
       throw new DomainError('not_enough_mp');
     }
-    const hit = damageRoll(
+    hit = damageRoll(
       skillDamage(skillId, state.player, skillLevel),
       state.enemy.defense,
       variance + 1,
     );
-    const next: CampaignBattleState = {
-      ...state,
-      player: { ...state.player, mp: state.player.mp - CAMPAIGN_SKILL_MP_COST },
-      enemy: { ...state.enemy, hp: Math.max(0, state.enemy.hp - hit) },
-      log: [...state.log, 'campaign.log.skill_hit'],
-    };
-    return afterPlayerAction(next, variance);
+  } else if (action === 'attack') {
+    hit = damageRoll(state.player.attack, state.enemy.defense, variance);
+  } else {
+    throw new DomainError('campaign_action_invalid');
   }
 
-  const hit = damageRoll(state.player.attack, state.enemy.defense, variance);
+  const mitigated = state.boss?.shieldActive
+    ? Math.max(1, Math.floor(hit * state.boss.config.shieldDamagePercent / 100))
+    : hit;
+  const damage = Math.min(state.enemy.hp, mitigated);
   const next: CampaignBattleState = {
     ...state,
-    enemy: { ...state.enemy, hp: Math.max(0, state.enemy.hp - hit) },
-    log: [...state.log, 'campaign.log.attack_hit'],
+    player: action === 'skill' ? { ...state.player, mp: state.player.mp - CAMPAIGN_SKILL_MP_COST } : state.player,
+    enemy: { ...state.enemy, hp: state.enemy.hp - damage },
+    log: [...state.log, action === 'skill' ? 'campaign.log.skill_hit' : 'campaign.log.attack_hit'],
+    events: [...state.events, {
+      type: 'player-hit',
+      skillId: action === 'skill' ? skillId : null,
+      damage,
+      shieldAbsorbed: hit - mitigated,
+      turn: state.turn,
+    }],
   };
   return afterPlayerAction(next, variance);
 }

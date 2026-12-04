@@ -58,3 +58,13 @@ export const CAMPAIGN_SKILL_MP_COST = 8;
 export const CAMPAIGN_RUN_BASE_CHANCE = 0.35;
 export const CAMPAIGN_RUN_AGILITY_FACTOR = 0.02;
 export const CAMPAIGN_RUN_MAX_CHANCE = 0.8;
+
+/** Provisional Chapter 1 demo tuning. The finale keeps its existing rewards and slot. */
+export const CHAPTER_ONE_BOSS_TUNING = {
+  maxHp: 140,
+  attack: 12,
+  defense: 8,
+  shieldDamagePercent: 50,
+  enrageHpPercent: 50,
+  enrageAttackBonus: 5,
+} as const;
