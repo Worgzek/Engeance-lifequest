@@ -1,6 +1,8 @@
 # Third-party inventory
 
-Inventory for the VENGEANCE Chapter 1 Boss backend contribution. Use this entry in the team-wide submission inventory and Slide 42.
+Tool and runtime inventory for the VENGEANCE campaign contributions. Use this entry in the team-wide submission inventory and Slide 42.
+
+## Chapter 1 baseline
 
 | Name | Version | Category |
 | --- | --- | --- |
@@ -21,4 +23,22 @@ Inventory for the VENGEANCE Chapter 1 Boss backend contribution. Use this entry 
 | Zustand | 5.1.0 | Existing runtime dependency |
 | Zod | 4.6.7 | Existing runtime dependency |
 
-The [application lockfile](package-lock.json) lists the complete dependency versions. This contribution introduced zero runtime dependencies, imported assets, and runtime AI integrations.
+The [application lockfile](package-lock.json) lists the complete dependency versions. The Chapter 1
+backend contribution introduced zero runtime dependencies, imported assets, and runtime AI integrations.
+The integrated Chapter 1 frontend added art under `assets/chapter_1/`. The team-wide inventory should
+record its provenance, licenses, and any asset-generation tools.
+
+## Chapter 2 backend and compatibility review
+
+| Name | Version | Use |
+| --- | --- | --- |
+| OpenAI Codex / ChatGPT | Managed service | AI-assisted implementation, review, tests, and documentation |
+| `awesome-gamedev-agent-skills` | Installed collection | RPG, game AI, save-system, and game-jam guidance |
+| `code-review` | Installed skill | Standards and gameplay specification review |
+| Node.js | 26.14.0 | Campaign command and fixture runtime |
+| tsx | 4.23.15 | Local game-rule test runner |
+| TypeScript and Expo | 6.0.3 / 58.0.26 | Typecheck and web export |
+
+Chapter 2 introduced zero runtime dependencies, imported assets, and runtime AI integrations. The
+compatibility UI reuses the integrated Chapter 1 artwork. Chapter 2 map, sprite, and VFX asset
+provenance belongs to the frontend integration once those assets are selected.

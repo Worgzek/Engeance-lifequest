@@ -1303,8 +1303,8 @@ export const en = {
         blurb: 'Thin trees and restless trails. Learn the rhythm of a fight.',
       },
       '2': {
-        title: 'Mirepath',
-        blurb: 'Wet ground and longer marches. Keep your footing.',
+        title: 'Desert and Ancient Temple',
+        blurb: 'Cross the desert and earn the Golden Key to enter the ancient temple.',
       },
       '3': {
         title: 'Ironvale',
@@ -1320,6 +1320,11 @@ export const en = {
       },
     },
     enemies: {
+      mummy: 'Mummy',
+      scorpion: 'Scorpion',
+      elite_scorpion: 'Elite Scorpion',
+      temple_guardian_mummy: 'Temple Guardian Mummy',
+      temple_boss: 'Ancient Temple Boss',
       ash_wolf: 'Ash Wolf',
       ash_bandit: 'Ash Bandit',
       ash_shade: 'Ash Shade',
@@ -1361,6 +1366,10 @@ export const en = {
       night_guard: 'Night Guard',
       night_beast: 'Night Beast',
     },
+    chapterTwoItems: {
+      pouch: { name: 'Leather Pouch', description: 'Removes active Poison once per battle.' },
+      key: { name: 'Golden Key', description: 'Opens the Ancient Temple Boss encounter.' },
+    },
     errors: {
       unavailable: 'That stage could not be opened.',
       noBattle: 'No battle is open.',
@@ -1372,6 +1381,7 @@ export const en = {
       itemAlreadyUsed: 'This story relic was already used in the current battle.',
       shieldInactive: 'The Boss no longer has an active Shield to break.',
       enrageInactive: 'The Boss is not currently Enraged.',
+      poisonInactive: 'You are not currently Poisoned.',
       stageMismatch: 'Stage state changed. Return to Story to reload your progress.',
     },
     boss: {
@@ -1507,7 +1517,7 @@ export const en = {
         storyStage4:
           'The elite cultists guarded the Enrage-Seal Pouch! Both counter relics are now in your hands for the Chapter 1 Boss.',
         storyBossFinale:
-          'As the Blackflame fades, mist parts over the road to Mirepath (Chapter 2). Your real-life habits forged the strength behind this victory!',
+          'As the Blackflame fades, mist parts over the road to the desert (Chapter 2). Your real-life habits forged the strength behind this victory!',
         storyGeneric:
           'Another patrol falls along Ashwood Border. Keep pushing toward Stage 5 to confront the Warden.',
         chronicleHeader: '⚔️ Battle Chronicle',

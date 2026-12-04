@@ -77,6 +77,8 @@ function mapRejectionMessage(
       return t('campaign.errors.shieldInactive');
     case 'enrage_inactive':
       return t('campaign.errors.enrageInactive');
+    case 'poison_inactive':
+      return t('campaign.errors.poisonInactive');
     case 'campaign_stage_mismatch':
     case 'battle_stale':
       return t('campaign.errors.stageMismatch');
@@ -232,7 +234,7 @@ export function BattleScreen() {
       lastRealStageRef.current = battle.stageId;
       resetOverlay(
         battle.events.length,
-        Boolean(battle.boss),
+        Boolean(battle.boss) && battle.chapterIndex === 1,
         battle.boss?.phase === 2 && battle.boss?.enrage === 'active',
       );
     }
@@ -314,8 +316,10 @@ export function BattleScreen() {
     : t('campaign.actions.noSkill');
 
   const stageIndex = activeBattle.stageIndex;
+  const isChapterOne = activeBattle.chapterIndex === 1;
   const hasBoss = Boolean(activeBattle.boss);
-  const cultistTotal = hasBoss ? 0 : getChapter1CultistCount(stageIndex);
+  // Chapter 2 reuses one ordinary-enemy sprite until its arena assets are wired.
+  const cultistTotal = hasBoss ? 0 : activeBattle.chapterIndex === 2 ? 1 : getChapter1CultistCount(stageIndex);
   const rawCultistAlive = !hasBoss
     ? computeAliveCultists(cultistTotal, activeBattle.enemy.hp, activeBattle.enemy.maxHp)
     : 0;
@@ -328,7 +332,7 @@ export function BattleScreen() {
   // On stages 1..4, display the Chapter 1 counter items with their current ownership status.
   const storyItems: readonly SpecialCounterItem[] = bossState
     ? mapStoryItemsForUi(bossState.items, availableItemIds, t)
-    : (CHAPTER_ONE_BOSS_STAGE.boss?.storyItems ?? []).map((item) => {
+    : (isChapterOne ? CHAPTER_ONE_BOSS_STAGE.boss?.storyItems ?? [] : []).map((item) => {
         const meta = storyItemMeta(item.id, item.effect, t);
         const owned = activeModeDemo
           ? demoOwnedItemIds.includes(item.id)
@@ -354,7 +358,7 @@ export function BattleScreen() {
       });
 
   const phase: BossPhase = localTransitioning ? 'transition_p2' : (bossState?.phase ?? 1);
-  const enemyDisplayName = hasBoss
+  const enemyDisplayName = hasBoss && isChapterOne
     ? t('campaign.boss.name')
     : t(activeBattle.enemy.nameKey, { defaultValue: activeBattle.enemy.nameKey });
 
@@ -431,7 +435,7 @@ export function BattleScreen() {
     }
 
     const prevHasBoss = Boolean(prevBattle.boss);
-    const stageTotal = prevHasBoss ? 0 : getChapter1CultistCount(prevBattle.stageIndex);
+    const stageTotal = cultistTotal;
     const prevAlive = prevHasBoss
       ? 0
       : computeAliveCultists(stageTotal, prevBattle.enemy.hp, prevBattle.enemy.maxHp);
@@ -702,7 +706,7 @@ export function BattleScreen() {
 
   const earnedStoryItems = !activeModeDemo ? (summary?.earnedStoryItemIds ?? []) : [];
   const stageStoryDrop =
-    !deferResultOverlay && viewState.outcome === 'victory'
+    isChapterOne && !deferResultOverlay && viewState.outcome === 'victory'
       ? getStageStoryItemDrop(viewState.stageIndex, t)
       : null;
   const showArenaControls = ongoing || deferResultOverlay;
@@ -777,7 +781,7 @@ export function BattleScreen() {
                   setDemoMode(false);
                   resetOverlay(
                     battle.events.length,
-                    Boolean(battle.boss),
+                    Boolean(battle.boss) && battle.chapterIndex === 1,
                     battle.boss?.phase === 2 && battle.boss?.enrage === 'active',
                   );
                 } else {
@@ -855,7 +859,7 @@ export function BattleScreen() {
         </View>
       ) : null}
 
-      {viewState.hasBoss && ongoing && showBossGate ? (
+      {isChapterOne && viewState.hasBoss && ongoing && showBossGate ? (
         <BossPreparationCard
           progress={
             progress ?? {

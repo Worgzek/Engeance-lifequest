@@ -2952,6 +2952,7 @@ function checkCampaignRules(): void {
 function checkChapterOneBoss(): void {
   const stage = CHAPTER_ONE_BOSS_STAGE;
   const config = stage.boss!;
+  assert.ok(config.mechanic === undefined);
   const [shieldItem, enrageItem] = config.storyItems;
   assert.ok(shieldItem && enrageItem);
   assert.equal(stage.id, 'campaign-ch1-st5');

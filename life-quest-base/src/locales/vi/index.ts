@@ -1305,8 +1305,8 @@ export const vi: Locale = {
         blurb: 'Rừng thưa và lối mòn bất an. Học nhịp trận đánh.',
       },
       '2': {
-        title: 'Đường Mirepath',
-        blurb: 'Đất ướt và hành trình dài hơn. Giữ vững bước chân.',
+        title: 'Sa mạc và Đền cổ',
+        blurb: 'Vượt qua sa mạc và lấy Chìa khóa vàng để vào đền cổ.',
       },
       '3': {
         title: 'Ironvale',
@@ -1322,6 +1322,11 @@ export const vi: Locale = {
       },
     },
     enemies: {
+      mummy: 'Xác ướp',
+      scorpion: 'Bọ cạp',
+      elite_scorpion: 'Bọ cạp tinh nhuệ',
+      temple_guardian_mummy: 'Xác ướp hộ vệ đền',
+      temple_boss: 'Trùm Đền cổ',
       ash_wolf: 'Sói Ash',
       ash_bandit: 'Cướp Ash',
       ash_shade: 'Bóng Ash',
@@ -1363,6 +1368,10 @@ export const vi: Locale = {
       night_guard: 'Lính gác Night',
       night_beast: 'Thú Night',
     },
+    chapterTwoItems: {
+      pouch: { name: 'Túi da', description: 'Giải Độc một lần mỗi trận.' },
+      key: { name: 'Chìa khóa vàng', description: 'Mở lối vào trận đấu với Trùm Đền cổ.' },
+    },
     errors: {
       unavailable: 'Không mở được ải này.',
       noBattle: 'Chưa có trận nào đang mở.',
@@ -1374,6 +1383,7 @@ export const vi: Locale = {
       itemAlreadyUsed: 'Vật phẩm này đã được dùng trong trận hiện tại.',
       shieldInactive: 'Boss hiện không còn Khiên để phá.',
       enrageInactive: 'Boss chưa nổi Cuồng Nộ.',
+      poisonInactive: 'Bạn hiện không bị Độc.',
       stageMismatch: 'Trạng thái ải đã thay đổi, hãy quay lại Câu chuyện để tải lại.',
     },
     boss: {
@@ -1509,7 +1519,7 @@ export const vi: Locale = {
         storyStage4:
           'Đội cận vệ Ải 4 cất giữ Túi Ấn Chế Ngự! Bạn đã nắm trọn cả 2 vật phẩm cốt truyện trước ngưỡng cửa Trùm cuối Chương 1.',
         storyBossFinale:
-          'Ngọn Hắc Hỏa tắt lịm, màn sương tách ra lộ con đường dẫn xuống Đầm Mirepath (Chương 2). Chính kỷ luật mỗi ngày ngoài đời thực đã rèn nên sức mạnh chiến thắng hôm nay!',
+          'Ngọn Hắc Hỏa tắt lịm, màn sương tách ra lộ con đường dẫn đến sa mạc (Chương 2). Chính kỷ luật mỗi ngày ngoài đời thực đã rèn nên sức mạnh chiến thắng hôm nay!',
         storyGeneric:
           'Một toán tuần tra nữa tại Biên Ashwood bị đẩy lùi. Hãy tiến sâu hơn về phía Ải 5 để đối đầu Vệ Thần.',
         chronicleHeader: '⚔️ Biên Niên Sử Trận Đấu',

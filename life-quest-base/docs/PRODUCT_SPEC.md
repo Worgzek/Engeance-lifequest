@@ -12,7 +12,7 @@ The app has six main destinations. Settings opens separately.
 | --- | --- |
 | Home | The current character, experience, gold, and active quests |
 | Quests | The quest log and the quest board: the main story, today's dailies, this week's quests, accepted side quests, and quests the player wrote |
-| Story | Turn-based campaign stages with Attack, Skill, and Run. The Chapter 1 finale includes a two-phase Boss with story-item counterplay in the combat engine. Item controls and phase feedback are pending in the battle screen. Story is separate from the Main Story quest board. |
+| Story | Turn-based campaign stages with Attack, Skill, and Run, separate from the Main Story quest board. The integrated Chapter 1 finale uses shield and enrage counters. Chapter 2 adds Desert and Ancient Temple encounters, Poison, Quicksand, and a key-gated finale to the same engine. The Chapter 2 arena assets and phase feedback are pending frontend integration. |
 | Character | Identity, attribute allocation, profile editing, equipment, inventory, and skills |
 | Rewards | Gold on hand, gold earned, and the equipment shop |
 | Progress | Level progress, milestone achievements, and reward history |

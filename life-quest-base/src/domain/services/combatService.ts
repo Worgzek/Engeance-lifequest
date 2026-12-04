@@ -9,8 +9,11 @@ import { campaignStageCount, findCampaignStage } from '@/domain/catalog/campaign
 import {
   activateCampaignStoryItem,
   advanceCampaignBossPhase,
+  applyCampaignBossCounterattack,
+  applyCampaignSkillPenalty,
   createCampaignBossState,
   getCampaignBossPreparation,
+  tickCampaignPoison,
 } from '@/domain/services/bossCombatService';
 import { equippedItems, getEffectiveStats } from '@/domain/services/statsService';
 import type {
@@ -117,7 +120,7 @@ export function startCampaignBattle(
   const boss = stage.boss
     ? createCampaignBossState(
       stage.boss,
-      getCampaignBossPreparation(progress).items.filter(({ owned }) => owned).map(({ id }) => id),
+      getCampaignBossPreparation(progress, stage).items.filter(({ owned }) => owned).map(({ id }) => id),
     )
     : null;
   return {
@@ -148,7 +151,8 @@ function endBattle(
 }
 
 function enemyStrike(state: CampaignBattleState, variance: number): CampaignBattleState {
-  const bonus = state.boss?.enrage === 'active' ? state.boss.config.enrageAttackBonus : 0;
+  const boss = state.boss;
+  const bonus = boss && !boss.mechanic && boss.enrage === 'active' ? boss.config.enrageAttackBonus : 0;
   const damage = Math.min(state.player.hp, damageRoll(state.enemy.attack + bonus, state.player.defense, variance));
   const hp = state.player.hp - damage;
   const next: CampaignBattleState = {
@@ -157,14 +161,20 @@ function enemyStrike(state: CampaignBattleState, variance: number): CampaignBatt
     log: [...state.log, 'campaign.log.enemy_hit'],
     events: [...state.events, { type: 'enemy-hit', damage, turn: state.turn }],
   };
-  return hp === 0 ? endBattle(next, 'defeat') : next;
+  return hp === 0 ? endBattle(next, 'defeat') : applyCampaignBossCounterattack(next);
+}
+
+function finishCampaignTurn(state: CampaignBattleState, variance: number): CampaignBattleState {
+  const ticked = tickCampaignPoison(state);
+  const next = ticked.player.hp === 0 ? endBattle(ticked, 'defeat') : enemyStrike(ticked, variance);
+  return { ...next, turn: state.turn + 1 };
 }
 
 function afterPlayerAction(state: CampaignBattleState, variance: number): CampaignBattleState {
   if (state.enemy.hp <= 0) {
     return endBattle(state, 'victory');
   }
-  return { ...enemyStrike(advanceCampaignBossPhase(state), variance), turn: state.turn + 1 };
+  return finishCampaignTurn(advanceCampaignBossPhase(state), variance);
 }
 
 export function skillDamage(skillId: string, player: CampaignCombatant, level = 1): number {
@@ -257,7 +267,7 @@ export function resolveCampaignAction(
       log: [...state.log, 'campaign.log.run_failed'],
       events: [...state.events, { type: 'run-failed', turn: state.turn }],
     };
-    return { ...enemyStrike(failed, variance), turn: state.turn + 1 };
+    return finishCampaignTurn(failed, variance);
   }
 
   let hit: number;
@@ -273,14 +283,16 @@ export function resolveCampaignAction(
       state.enemy.defense,
       variance + 1,
     );
+    ({ state, hit } = applyCampaignSkillPenalty(state, hit));
   } else if (action === 'attack') {
     hit = damageRoll(state.player.attack, state.enemy.defense, variance);
   } else {
     throw new DomainError('campaign_action_invalid');
   }
 
-  const mitigated = state.boss?.shieldActive
-    ? Math.max(1, Math.floor(hit * state.boss.config.shieldDamagePercent / 100))
+  const boss = state.boss;
+  const mitigated = boss && !boss.mechanic && boss.shieldActive
+    ? Math.max(1, Math.floor(hit * boss.config.shieldDamagePercent / 100))
     : hit;
   const damage = Math.min(state.enemy.hp, mitigated);
   const next: CampaignBattleState = {

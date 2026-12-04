@@ -68,3 +68,23 @@ export const CHAPTER_ONE_BOSS_TUNING = {
   enrageHpPercent: 50,
   enrageAttackBonus: 5,
 } as const;
+
+/** Chapter 2 stages 1–9 in order, as [HP, ATK, DEF]. */
+export const CHAPTER_TWO_ENEMY_TUNING = [
+  [74, 13, 7],
+  [80, 14, 8],
+  [78, 15, 7],
+  [88, 14, 9],
+  [100, 17, 8],
+  [98, 15, 9],
+  [96, 16, 8],
+  [104, 17, 9],
+  [120, 18, 10],
+] as const;
+
+export const CHAPTER_TWO_BOSS_TUNING = {
+  enemy: [180, 18, 10],
+  phaseChangeHpPercent: 50,
+  poison: { everyCounterattacks: 3, damagePerTurn: 3, durationTurns: 2 },
+  quicksand: { everyCounterattacks: 2, skillPenaltyPercent: 25 },
+} as const;

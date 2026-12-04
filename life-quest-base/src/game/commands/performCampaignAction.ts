@@ -7,9 +7,8 @@ import {
 import { getInventory, insertInventoryEntry, listItems } from '@/data/repositories/inventoryRepository';
 import { getPlayer, savePlayer } from '@/data/repositories/playerRepository';
 import { EQUIPMENT_CATALOG } from '@/domain/catalog/items';
-import { findCampaignStage } from '@/domain/catalog/campaign';
+import { findCampaignStage, getCampaignStageStoryItems } from '@/domain/catalog/campaign';
 import { DomainError } from '@/domain/errors';
-import { getCampaignBossPreparation } from '@/domain/services/bossCombatService';
 import {
   advanceCampaignProgress,
   defaultCampaignProgress,
@@ -233,10 +232,9 @@ async function executeTurn(current: CampaignBattleState, request: CampaignAction
     refreshRequired = true;
   }
 
-  const before = new Set(getCampaignBossPreparation(previousProgress).items.filter(({ owned }) => owned).map(({ id }) => id));
-  const earnedStoryItemIds = getCampaignBossPreparation(progress).items
-    .filter(({ id, owned }) => owned && !before.has(id))
-    .map(({ id }) => id);
+  const earnedStoryItemIds = next.outcome === 'victory'
+    ? getCampaignStageStoryItems(stage).map(({ id }) => id)
+    : [];
   const confirmed: CampaignBattleSummary = {
     ...summary,
     earnedStoryItemIds,

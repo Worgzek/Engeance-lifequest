@@ -4,24 +4,37 @@ import type {
   CampaignBattleState,
   CampaignBossConfig,
   CampaignBossState,
+  CampaignCombatEvent,
   CampaignProgress,
+  CampaignStage,
+  CampaignStoryItem,
   CampaignStoryItemState,
 } from '@/domain/types';
 
-export function getCampaignBossPreparation(progress: CampaignProgress) {
-  const stage = CHAPTER_ONE_BOSS_STAGE;
-  const config = stage.boss!;
+function isEntryRequired(config: CampaignBossConfig, item: CampaignStoryItem): boolean {
+  return config.mechanic === 'poison-quicksand' ? item.effect === 'unlock-entry' : config.requiresStoryItems;
+}
+
+export function getCampaignBossPreparation(
+  progress: CampaignProgress,
+  stage: CampaignStage = CHAPTER_ONE_BOSS_STAGE,
+) {
+  const config = stage.boss;
+  if (!config) throw new DomainError('campaign_missing');
   const items = config.storyItems.map((item) => ({
     ...item,
     owned:
       progress.chapterIndex > stage.chapterIndex ||
       (progress.chapterIndex === stage.chapterIndex && progress.stagesCleared > item.sourceStageIndex),
   }));
+  const requiredItems = items.filter((item) => isEntryRequired(config, item));
   return {
     stageId: stage.id,
     isNext: progress.chapterIndex === stage.chapterIndex && progress.stagesCleared === stage.stageIndex,
-    requiresStoryItems: config.requiresStoryItems,
+    requiresStoryItems: requiredItems.length > 0,
     missingItemIds: items.filter(({ owned }) => !owned).map(({ id }) => id),
+    requiredItemIds: requiredItems.map(({ id }) => id),
+    missingRequiredItemIds: requiredItems.filter(({ owned }) => !owned).map(({ id }) => id),
     items,
   };
 }
@@ -35,17 +48,27 @@ export function createCampaignBossState(
     owned: ownedItemIds.includes(item.id),
     used: false,
   }));
-  if (config.requiresStoryItems && items.some(({ owned }) => !owned)) {
+  if (items.some((item) => !item.owned && isEntryRequired(config, item))) {
     throw new DomainError('boss_items_required');
+  }
+  if (config.mechanic === 'poison-quicksand') {
+    return {
+      config, mechanic: config.mechanic, phase: 1, shieldActive: false, enrage: 'inactive', items,
+      phaseCounterattacks: 0, poison: null, quicksand: null,
+    };
   }
   return { config, phase: 1, shieldActive: true, enrage: 'inactive', items };
 }
 
 function itemRejection(boss: CampaignBossState, item: CampaignStoryItemState) {
+  if (item.effect === 'unlock-entry') return 'story_item_invalid';
   if (!item.owned) return 'story_item_not_owned';
   if (item.used) return 'story_item_already_used';
   if (item.effect === 'break-shield' && !boss.shieldActive) return 'shield_inactive';
   if (item.effect === 'suppress-enrage' && boss.enrage !== 'active') return 'enrage_inactive';
+  if (item.effect === 'cleanse-poison' && !(boss.mechanic === 'poison-quicksand' && boss.poison)) {
+    return 'poison_inactive';
+  }
   return null;
 }
 
@@ -62,35 +85,101 @@ export function activateCampaignStoryItem(state: CampaignBattleState, itemId: st
   const rejection = itemRejection(boss, item);
   if (rejection) throw new DomainError(rejection);
 
-  const breaksShield = item.effect === 'break-shield';
-  return {
-    ...state,
-    boss: {
-      ...boss,
-      items: boss.items.map((entry) => entry.id === itemId ? { ...entry, used: true } : entry),
-      shieldActive: breaksShield ? false : boss.shieldActive,
-      enrage: breaksShield ? boss.enrage : 'suppressed',
-    },
-    events: [
-      ...state.events,
-      { type: 'story-item-used', itemId, effect: item.effect, turn },
-      breaksShield ? { type: 'shield-broken', cause: 'item', turn } : { type: 'enrage-suppressed', turn },
-    ],
-  };
+  const items = boss.items.map((entry) => entry.id === itemId ? { ...entry, used: true } : entry);
+  const events: CampaignCombatEvent[] = [...state.events, { type: 'story-item-used', itemId, effect: item.effect, turn }];
+
+  switch (item.effect) {
+    case 'break-shield':
+      return {
+        ...state, boss: { ...boss, items, shieldActive: false },
+        events: [...events, { type: 'shield-broken', cause: 'item', turn }],
+      };
+    case 'suppress-enrage':
+      return {
+        ...state, boss: { ...boss, items, enrage: 'suppressed' },
+        events: [...events, { type: 'enrage-suppressed', turn }],
+      };
+    case 'cleanse-poison':
+      if (boss.mechanic !== 'poison-quicksand') throw new DomainError('story_item_invalid');
+      return {
+        ...state, boss: { ...boss, items, poison: null },
+        events: [...events, { type: 'poison-cleansed', itemId, turn }],
+      };
+    case 'unlock-entry':
+      throw new DomainError('story_item_invalid');
+  }
 }
 
 export function advanceCampaignBossPhase(state: CampaignBattleState): CampaignBattleState {
   const { boss, enemy, turn } = state;
-  if (!boss || boss.phase === 2 || enemy.hp * 100 > enemy.maxHp * boss.config.enrageHpPercent) {
-    return state;
+  if (!boss || boss.phase === 2) return state;
+  const threshold = boss.mechanic === 'poison-quicksand' ? boss.config.phaseChangeHpPercent : boss.config.enrageHpPercent;
+  if (enemy.hp * 100 > enemy.maxHp * threshold) return state;
+
+  const phaseChanged = { type: 'phase-changed', phase: 2, turn } as const;
+  if (boss.mechanic === 'poison-quicksand') {
+    return {
+      ...state,
+      boss: { ...boss, phase: 2, phaseCounterattacks: 0 },
+      events: [...state.events, phaseChanged],
+    };
   }
   return {
     ...state,
     boss: { ...boss, phase: 2, shieldActive: false, enrage: 'active' },
     events: [
       ...state.events,
-      { type: 'phase-changed', phase: 2, turn },
+      phaseChanged,
       ...(boss.shieldActive ? [{ type: 'shield-broken', cause: 'phase-change', turn } as const] : []),
     ],
   };
+}
+
+export function applyCampaignBossCounterattack(state: CampaignBattleState): CampaignBattleState {
+  const { boss, turn } = state;
+  if (boss?.mechanic !== 'poison-quicksand') return state;
+
+  const phaseCounterattacks = boss.phaseCounterattacks + 1;
+  const nextBoss = { ...boss, phaseCounterattacks };
+  if (boss.phase === 1 && phaseCounterattacks % boss.config.poison.everyCounterattacks === 0) {
+    const { damagePerTurn, durationTurns } = boss.config.poison;
+    const poison = { damagePerTurn, turnsRemaining: durationTurns };
+    return {
+      ...state, boss: { ...nextBoss, poison },
+      events: [...state.events, { type: 'poison-applied', poison, vfx: 'venom_droplet', turn }],
+    };
+  }
+  if (boss.phase === 2 && phaseCounterattacks % boss.config.quicksand.everyCounterattacks === 0) {
+    const quicksand = { skillPenaltyPercent: boss.config.quicksand.skillPenaltyPercent };
+    return {
+      ...state, boss: { ...nextBoss, quicksand },
+      events: [...state.events, { type: 'quicksand-applied', quicksand, vfx: 'quicksand_pool', turn }],
+    };
+  }
+  return { ...state, boss: nextBoss };
+}
+
+export function tickCampaignPoison(state: CampaignBattleState): CampaignBattleState {
+  const { boss, player, turn } = state;
+  if (boss?.mechanic !== 'poison-quicksand' || !boss.poison) return state;
+  const damage = Math.min(player.hp, boss.poison.damagePerTurn);
+  const turnsRemaining = boss.poison.turnsRemaining - 1;
+  return {
+    ...state,
+    boss: { ...boss, poison: turnsRemaining > 0 ? { ...boss.poison, turnsRemaining } : null },
+    player: { ...player, hp: player.hp - damage },
+    events: [...state.events, { type: 'poison-tick', damage, turnsRemaining, turn }],
+  };
+}
+
+export function applyCampaignSkillPenalty(state: CampaignBattleState, hit: number) {
+  const { boss, turn } = state;
+  if (boss?.mechanic !== 'poison-quicksand' || !boss.quicksand) return { state, hit };
+  const damage = Math.max(1, Math.floor(hit * (100 - boss.quicksand.skillPenaltyPercent) / 100));
+  const next: CampaignBattleState = {
+    ...state,
+    boss: { ...boss, quicksand: null },
+    events: [...state.events, { type: 'quicksand-consumed', damagePrevented: hit - damage, turn }],
+  };
+  return { state: next, hit: damage };
 }
