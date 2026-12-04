@@ -111,6 +111,10 @@ export function BattleScreen() {
   );
   const [enemyAdvancing, setEnemyAdvancing] = useState(false);
   const [activeCultistIndex, setActiveCultistIndex] = useState<number | null>(null);
+  const [visualCultistAlive, setVisualCultistAlive] = useState<number | null>(null);
+  const [dyingCultistIndices, setDyingCultistIndices] = useState<number[]>([]);
+  const [bossDefeatedVisual, setBossDefeatedVisual] = useState(false);
+  const [deferResultOverlay, setDeferResultOverlay] = useState(false);
 
   // Unified visual overlay state driven by CampaignBattleState.events (for both real & demo modes)
   const [localTransitioning, setLocalTransitioning] = useState(false);
@@ -156,6 +160,10 @@ export function BattleScreen() {
       setBusy(false);
       setEnemyAdvancing(false);
       setActiveCultistIndex(null);
+      setVisualCultistAlive(null);
+      setDyingCultistIndices([]);
+      setBossDefeatedVisual(false);
+      setDeferResultOverlay(false);
       setLocalTransitioning(false);
       setLocalComboCount(0);
       setLocalHeroAnim('idle');
@@ -282,9 +290,10 @@ export function BattleScreen() {
   const stageIndex = activeBattle.stageIndex;
   const hasBoss = Boolean(activeBattle.boss);
   const cultistTotal = hasBoss ? 0 : getChapter1CultistCount(stageIndex);
-  const cultistAlive = !hasBoss
+  const rawCultistAlive = !hasBoss
     ? computeAliveCultists(cultistTotal, activeBattle.enemy.hp, activeBattle.enemy.maxHp)
     : 0;
+  const cultistAlive = !hasBoss ? (visualCultistAlive ?? rawCultistAlive) : 0;
   const bossState = activeBattle.boss;
   const availableItems = availableCampaignStoryItems(activeBattle);
   const availableItemIds = new Set(availableItems.map((entry) => entry.id));
@@ -387,12 +396,29 @@ export function BattleScreen() {
     const runFailed = newEvents.find((ev) => ev.type === 'run-failed');
 
     if (isRun && !runFailed) {
+      setDyingCultistIndices([]);
+      setVisualCultistAlive(null);
+      setDeferResultOverlay(false);
       setLocalHeroAnim('idle');
       setBusy(false);
       return;
     }
 
     const prevHasBoss = Boolean(prevBattle.boss);
+    const stageTotal = prevHasBoss ? 0 : getChapter1CultistCount(prevBattle.stageIndex);
+    const prevAlive = prevHasBoss
+      ? 0
+      : computeAliveCultists(stageTotal, prevBattle.enemy.hp, prevBattle.enemy.maxHp);
+    const nextAlive = prevHasBoss
+      ? 0
+      : computeAliveCultists(stageTotal, nextBattle.enemy.hp, nextBattle.enemy.maxHp);
+    const killedIndices =
+      !prevHasBoss && nextAlive < prevAlive
+        ? Array.from({ length: prevAlive - nextAlive }, (_, idx) => nextAlive + idx)
+        : [];
+    const bossKilled = prevHasBoss && nextBattle.outcome === 'victory';
+    const hasMonsterDeath = killedIndices.length > 0 || bossKilled;
+
     const impactDelay = isRun ? 60 : 340;
     schedule(() => {
       if (isRealHeavy || phaseChanged || shieldBroken || enrageSuppressed) {
@@ -401,8 +427,7 @@ export function BattleScreen() {
       setShakeKey((k) => k + 1);
 
       if (!prevHasBoss) {
-        const cultistDropped = nextBattle.enemy.hp < prevBattle.enemy.hp && nextBattle.outcome === 'victory';
-        setLocalCultistAnim(cultistDropped ? 'death' : 'idle');
+        setLocalCultistAnim('idle');
         setLocalVfx(isRealHeavy ? 'fireSlash' : null);
         if (playerHit && playerHit.type === 'player-hit') {
           setLocalFloating(`-${playerHit.damage} HP`);
@@ -412,7 +437,13 @@ export function BattleScreen() {
           setLocalFloatingTone('enemy');
         }
       } else {
-        setLocalVfx(isRealHeavy || shieldBroken || phaseChanged ? 'fireSlash' : null);
+        setLocalVfx(
+          bossKilled
+            ? 'meteorImpact'
+            : isRealHeavy || shieldBroken || phaseChanged
+              ? 'fireSlash'
+              : null,
+        );
 
         if (shieldBroken && shieldBroken.cause === 'item') {
           setLocalFloating('💥 VỠ KHIÊN!');
@@ -448,13 +479,29 @@ export function BattleScreen() {
       schedule(() => {
         setLocalHeroAnim('idle');
         setLocalVfx(null);
+        // Play monster death animation & gradual fade-out AFTER character finishes attack animation
+        if (killedIndices.length > 0) {
+          setDyingCultistIndices(killedIndices);
+        }
+        if (bossKilled) {
+          setBossDefeatedVisual(true);
+        }
       }, returnStartMs);
     }
+
+    const settleMs = Math.max(
+      effectiveReturnDoneMs,
+      hasMonsterDeath ? returnStartMs + 1040 : effectiveReturnDoneMs,
+    );
 
     schedule(() => {
       setLocalHeroAnim('idle');
       setLocalVfx(null);
       setLocalTransitioning(false);
+      setDyingCultistIndices([]);
+      setVisualCultistAlive(prevHasBoss ? null : nextAlive);
+      setDeferResultOverlay(false);
+
       const settledBossPhase = nextBattle.boss?.phase ?? 1;
       if (prevHasBoss) {
         setLocalAnim(settledBossPhase === 2 ? 'phase2Idle' : 'phase1Idle');
@@ -526,7 +573,7 @@ export function BattleScreen() {
           }, 360);
         }, 300);
       }, phaseChanged ? 340 : 200);
-    }, effectiveReturnDoneMs);
+    }, settleMs);
   };
 
   const dispatchAction = async (request: CampaignActionRequest) => {
@@ -543,6 +590,10 @@ export function BattleScreen() {
     const holdMs = isHeavy ? 680 : 420;
 
     if (!isRun) {
+      if (!hasBoss) {
+        setVisualCultistAlive(cultistAlive);
+      }
+      setDeferResultOverlay(true);
       if (request.type === 'attack') {
         setLocalComboCount(isComboHeavy ? 0 : localComboCount + 1);
       }
@@ -559,6 +610,8 @@ export function BattleScreen() {
     if (activeModeDemo) {
       if (!demoBattle) {
         clearTimers();
+        setVisualCultistAlive(null);
+        setDeferResultOverlay(false);
         setLocalHeroAnim('idle');
         setBusy(false);
         return;
@@ -578,6 +631,8 @@ export function BattleScreen() {
         playResolvedTurnAnimation(demoBattle, nextDemo, request, holdMs);
       } catch (err) {
         clearTimers();
+        setVisualCultistAlive(null);
+        setDeferResultOverlay(false);
         setLocalHeroAnim('idle');
         setBusy(false);
         const reason = err instanceof DomainError ? err.message : 'campaign_unavailable';
@@ -590,6 +645,8 @@ export function BattleScreen() {
     const result = await submitCampaignAction(request);
     if (!result.accepted) {
       clearTimers();
+      setVisualCultistAlive(null);
+      setDeferResultOverlay(false);
       setLocalHeroAnim('idle');
       setBusy(false);
       setError(mapRejectionMessage(result.reason, t));
@@ -612,7 +669,11 @@ export function BattleScreen() {
   };
 
   const earnedStoryItems = !activeModeDemo ? (summary?.earnedStoryItemIds ?? []) : [];
-  const stageStoryDrop = viewState.outcome === 'victory' ? getStageStoryItemDrop(viewState.stageIndex) : null;
+  const stageStoryDrop =
+    !deferResultOverlay && viewState.outcome === 'victory'
+      ? getStageStoryItemDrop(viewState.stageIndex)
+      : null;
+  const showArenaControls = ongoing || deferResultOverlay;
   const demoDropPending =
     activeModeDemo &&
     stageStoryDrop !== null &&
@@ -776,6 +837,8 @@ export function BattleScreen() {
           playerStrikeHoldMs={playerStrikeHoldMs}
           enemyAdvancing={enemyAdvancing}
           activeCultistIndex={activeCultistIndex}
+          dyingCultistIndices={dyingCultistIndices}
+          bossDefeated={bossDefeatedVisual}
           droppedLoot={arenaDroppedLoot}
           playerName={playerDisplayName}
           playerHp={viewState.playerHp}
@@ -785,7 +848,7 @@ export function BattleScreen() {
         />
       </View>
 
-      {ongoing ? (
+      {showArenaControls ? (
         <View style={isMobile ? styles.controlsStack : styles.controlsRow}>
           <Panel style={[styles.controlPanel, styles.loadoutPanel]}>
             <AppText variant="label" color={colors.gold}>

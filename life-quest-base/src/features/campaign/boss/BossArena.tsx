@@ -4,8 +4,10 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withSequence,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 
 import { AppText } from '@/components/ui/AppText';
@@ -47,6 +49,8 @@ interface BossArenaProps {
   playerStrikeHoldMs?: number;
   enemyAdvancing: boolean;
   activeCultistIndex?: number | null;
+  dyingCultistIndices?: readonly number[];
+  bossDefeated?: boolean;
   droppedLoot?: DroppedLootView | null;
   playerName: string;
   playerHp: number;
@@ -75,6 +79,83 @@ function getCultistScale(total: number): number {
   return 0.68;
 }
 
+interface CultistUnitProps {
+  idx: number;
+  isAttacker: boolean;
+  isDying: boolean;
+  cultistAnim: CultistAnimationKey;
+  cultistScale: number;
+  cultistSlotWidth: number;
+  isHeroActing: boolean;
+  isEnemyActing: boolean;
+  reducedMotion: boolean;
+  enemyAdvanceX: SharedValue<number>;
+}
+
+function CultistUnit({
+  idx,
+  isAttacker,
+  isDying,
+  cultistAnim,
+  cultistScale,
+  cultistSlotWidth,
+  isHeroActing,
+  isEnemyActing,
+  reducedMotion,
+  enemyAdvanceX,
+}: CultistUnitProps) {
+  const fadeOpacity = useSharedValue(1);
+
+  useEffect(() => {
+    if (isDying) {
+      fadeOpacity.value = reducedMotion
+        ? 0
+        : withDelay(520, withTiming(0, { duration: 480 }));
+    } else {
+      fadeOpacity.value = 1;
+    }
+  }, [isDying, reducedMotion, fadeOpacity]);
+
+  const slotAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: fadeOpacity.value,
+    transform: [{ translateX: isAttacker ? enemyAdvanceX.value : 0 }],
+  }));
+
+  const animKey: CultistAnimationKey = isDying
+    ? 'death'
+    : cultistAnim === 'death'
+      ? 'death'
+      : isAttacker
+        ? cultistAnim
+        : 'idle';
+  const frames = CULTIST_ANIMATIONS[animKey];
+  const staggerBottom = idx % 2 === 1 ? 14 : 0;
+  const freezeIdle = animKey === 'idle' && (isHeroActing || (isEnemyActing && !isAttacker));
+
+  return (
+    <Animated.View
+      style={[
+        styles.cultistSlot,
+        {
+          width: cultistSlotWidth,
+          marginBottom: staggerBottom,
+          zIndex: isAttacker ? 30 : 10 - idx,
+        },
+        slotAnimatedStyle,
+      ]}
+    >
+      <PixelSprite
+        frames={frames}
+        scale={cultistScale}
+        fps={animKey === 'death' ? 8 : animKey === 'idle' ? 5 : 9}
+        loop={animKey === 'idle' || animKey === 'walk'}
+        paused={freezeIdle}
+        flipX
+      />
+    </Animated.View>
+  );
+}
+
 export function BossArena({
   hasBoss,
   cultistTotal,
@@ -95,6 +176,8 @@ export function BossArena({
   playerStrikeHoldMs = 420,
   enemyAdvancing,
   activeCultistIndex = null,
+  dyingCultistIndices = [],
+  bossDefeated = false,
   droppedLoot = null,
   playerName,
   playerHp,
@@ -119,6 +202,17 @@ export function BossArena({
   const enemyAdvanceX = useSharedValue(0);
   const floatY = useSharedValue(0);
   const floatOpacity = useSharedValue(0);
+  const bossFadeOpacity = useSharedValue(1);
+
+  useEffect(() => {
+    if (bossDefeated) {
+      bossFadeOpacity.value = reducedMotion
+        ? 0
+        : withDelay(300, withTiming(0, { duration: 580 }));
+    } else {
+      bossFadeOpacity.value = 1;
+    }
+  }, [bossDefeated, reducedMotion, bossFadeOpacity]);
 
   useEffect(() => {
     const darkMap =
@@ -250,6 +344,10 @@ export function BossArena({
     transform: [{ translateY: floatY.value }],
   }));
 
+  const bossFadeStyle = useAnimatedStyle(() => ({
+    opacity: bossFadeOpacity.value,
+  }));
+
   const isLoopingHeroAnim = heroAnim === 'idle' || heroAnim === 'walk';
   const heroFrames = KNIGHT_ANIMATIONS[heroAnim];
 
@@ -357,47 +455,26 @@ export function BossArena({
         >
           {cultistAlive > 0 ? (
             <View style={styles.cultistFormation}>
-              {cultistList.map((idx) => {
-                const isAttacker = activeCultistIndex !== null && idx === activeCultistIndex;
-                const animKey: CultistAnimationKey =
-                  cultistAnim === 'death'
-                    ? 'death'
-                    : isAttacker
-                      ? cultistAnim
-                      : 'idle';
-                const frames = CULTIST_ANIMATIONS[animKey];
-                const staggerBottom = idx % 2 === 1 ? 14 : 0;
-                const freezeIdle =
-                  animKey === 'idle' && (isHeroActing || (isEnemyActing && !isAttacker));
-                return (
-                  <Animated.View
-                    key={idx}
-                    style={[
-                      styles.cultistSlot,
-                      {
-                        width: cultistSlotWidth,
-                        marginBottom: staggerBottom,
-                        zIndex: isAttacker ? 30 : 10 - idx,
-                      },
-                      isAttacker ? enemyStyle : undefined,
-                    ]}
-                  >
-                    <PixelSprite
-                      frames={frames}
-                      scale={cultistScale}
-                      fps={animKey === 'idle' ? 5 : 9}
-                      loop={animKey === 'idle' || animKey === 'walk'}
-                      paused={freezeIdle}
-                      flipX
-                    />
-                  </Animated.View>
-                );
-              })}
+              {cultistList.map((idx) => (
+                <CultistUnit
+                  key={idx}
+                  idx={idx}
+                  isAttacker={activeCultistIndex !== null && idx === activeCultistIndex}
+                  isDying={dyingCultistIndices.includes(idx)}
+                  cultistAnim={cultistAnim}
+                  cultistScale={cultistScale}
+                  cultistSlotWidth={cultistSlotWidth}
+                  isHeroActing={isHeroActing}
+                  isEnemyActing={isEnemyActing}
+                  reducedMotion={Boolean(reducedMotion)}
+                  enemyAdvanceX={enemyAdvanceX}
+                />
+              ))}
             </View>
           ) : null}
 
           {hasBoss ? (
-            <View style={styles.bossStage}>
+            <Animated.View style={[styles.bossStage, bossFadeStyle]}>
               {isShielded ? <View style={styles.shieldAura} pointerEvents="none" /> : null}
               <View style={styles.bossShadow} pointerEvents="none" />
               <PixelSprite
@@ -409,7 +486,7 @@ export function BossArena({
                 flipX
                 onAnimationEnd={onBossAnimEnd}
               />
-            </View>
+            </Animated.View>
           ) : null}
 
           {droppedLoot ? (
