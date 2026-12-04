@@ -5,6 +5,7 @@ Inventory for the VENGEANCE Chapter 1 Boss backend contribution. Use this entry 
 | Name | Version | Category |
 | --- | --- | --- |
 | OpenAI Codex / ChatGPT | Managed service | AI development tools |
+| Google Antigravity (Gemini) | Managed service | AI UI/UX & frontend coding assistant |
 | `awesome-gamedev-agent-skills` | Installed collection | Development guidance used for routing, RPGs, game AI, save systems, game jams, and game documentation |
 | Node.js | 26.14.0 | Development and test runtime |
 | TypeScript | 6.0.3 | Compiler |
@@ -14,6 +15,8 @@ Inventory for the VENGEANCE Chapter 1 Boss backend contribution. Use this entry 
 | Expo Router | 58.0.32 | Existing runtime dependency |
 | React | 19.3.1 | Existing runtime dependency |
 | React Native | 0.88.1 | Existing runtime dependency |
+| React Native Reanimated | 4.7.1 | Existing runtime dependency (combat & HUD motion) |
+| i18next / react-i18next | 27.1.5 / 18.0.2 | Existing runtime dependency (EN/VI localization) |
 | Supabase JS | 2.119.2 | Existing runtime dependency |
 | Zustand | 5.1.0 | Existing runtime dependency |
 | Zod | 4.6.7 | Existing runtime dependency |

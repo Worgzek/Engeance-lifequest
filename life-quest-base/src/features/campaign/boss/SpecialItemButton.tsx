@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { Image, Platform, Pressable, StyleSheet, View, type ImageStyle } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import Animated, {
+  ReduceMotion,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSequence,
@@ -39,21 +40,26 @@ export function SpecialItemButton({
   disabled = false,
   onPress,
 }: SpecialItemButtonProps) {
-  const reducedMotion = useReducedMotion();
+  const { t } = useTranslation();
   const glowScale = useSharedValue(1);
   const canUse = charges > 0 && !disabled;
 
   useEffect(() => {
-    if (!canUse || !highlight || reducedMotion) {
+    if (!canUse || !highlight) {
       glowScale.value = 1;
       return;
     }
     glowScale.value = withRepeat(
-      withSequence(withTiming(1.03, { duration: 550 }), withTiming(1, { duration: 550 })),
+      withSequence(
+        withTiming(1.03, { duration: 550, reduceMotion: ReduceMotion.Never }),
+        withTiming(1, { duration: 550, reduceMotion: ReduceMotion.Never }),
+      ),
       -1,
       true,
+      undefined,
+      ReduceMotion.Never,
     );
-  }, [canUse, highlight, reducedMotion, glowScale]);
+  }, [canUse, highlight, glowScale]);
 
   const pulseStyle = useAnimatedStyle(() => ({
     transform: [{ scale: glowScale.value }],
@@ -87,7 +93,8 @@ export function SpecialItemButton({
             </AppText>
             <View style={[styles.badge, canUse ? styles.badgeActive : styles.badgeUsed]}>
               <AppText variant="caption" color={canUse ? colors.ink : colors.muted}>
-                {badgeText ?? (charges > 0 ? `KHẮC CHẾ · x${charges}` : 'ĐÃ DÙNG')}
+                {badgeText ??
+                  (charges > 0 ? t('campaign.boss.combat.badgeReady') : t('campaign.boss.combat.badgeUsed'))}
               </AppText>
             </View>
           </View>

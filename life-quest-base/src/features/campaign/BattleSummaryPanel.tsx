@@ -1,0 +1,875 @@
+import { Image, Platform, StyleSheet, View, type ImageStyle } from 'react-native';
+import { useTranslation } from 'react-i18next';
+
+import { Button, Panel, ProgressBar } from '@/components/ui';
+import { AppText } from '@/components/ui/AppText';
+import type {
+  CampaignBattleRewards,
+  CampaignBattleState,
+  CampaignBattleSummary,
+} from '@/domain/types';
+import {
+  BOSS_ANIMATIONS,
+  BOSS_MAP_ASSETS,
+  BOSS_UI_ASSETS,
+  KNIGHT_ANIMATIONS,
+} from '@/features/campaign/boss/bossAssets';
+import {
+  CHAPTER_1_STAGE_COUNT,
+  getChapter1CultistCount,
+  storyItemMeta,
+  type DroppedLootView,
+} from '@/features/campaign/boss/bossStateAdapter';
+import { PixelSprite } from '@/features/campaign/boss/PixelSprite';
+import { colors, radius, spacing } from '@/theme';
+
+interface BattleSummaryPanelProps {
+  battle: CampaignBattleState;
+  enemyName: string;
+  isDemo: boolean;
+  summary: CampaignBattleSummary | null;
+  rewards: CampaignBattleRewards | null;
+  earnedStoryItems: readonly string[];
+  stageStoryDrop: DroppedLootView | null;
+  demoDropPending: boolean;
+  demoItemAlreadyOwned: boolean;
+  hasNextDemoStage: boolean;
+  inputLocked: boolean;
+  onPickupDemoStageItem: () => void;
+  onNextDemoStage: () => void;
+  onFightNextRealStage: () => void;
+  onReplayCurrentDemoStage: () => void;
+  onReplaySourceStageForRelic: (sourceStageIndex: number) => void;
+  onGoQuests: () => void;
+  onReturnToRoad: () => void;
+}
+
+const WEB_PIXEL_STYLE =
+  Platform.OS === 'web'
+    ? ({ imageRendering: 'pixelated' } as unknown as ImageStyle)
+    : undefined;
+
+export function BattleSummaryPanel({
+  battle,
+  enemyName,
+  isDemo,
+  summary,
+  rewards,
+  earnedStoryItems,
+  stageStoryDrop,
+  demoDropPending,
+  demoItemAlreadyOwned,
+  hasNextDemoStage,
+  inputLocked,
+  onPickupDemoStageItem,
+  onNextDemoStage,
+  onFightNextRealStage,
+  onReplayCurrentDemoStage,
+  onReplaySourceStageForRelic,
+  onGoQuests,
+  onReturnToRoad,
+}: BattleSummaryPanelProps) {
+  const { t } = useTranslation();
+
+  const outcome = battle.outcome;
+  const hasBoss = Boolean(battle.boss);
+  const stageNumber = battle.stageIndex + 1;
+  const settlement = !isDemo ? summary?.settlement : null;
+  const isSettlementPending = settlement === 'pending';
+  const isSettlementUnconfirmed = settlement === 'unconfirmed';
+  const refreshRequired =
+    !isDemo && summary?.settlement === 'confirmed' && Boolean(summary.refreshRequired);
+
+  const usedRelicCount = battle.boss ? battle.boss.items.filter((i) => i.used).length : 0;
+  const totalRelicCount = battle.boss ? battle.boss.items.length : 0;
+  const hpPctLeft =
+    battle.player.maxHp > 0
+      ? Math.max(0, Math.round((battle.player.hp / battle.player.maxHp) * 100))
+      : 0;
+
+  const getVictoryStoryFragment = (): string => {
+    if (hasBoss) {
+      return t('campaign.boss.summary.storyBossFinale');
+    }
+    if (battle.chapterIndex === 1 && battle.stageIndex === 1) {
+      return t('campaign.boss.summary.storyStage2');
+    }
+    if (battle.chapterIndex === 1 && battle.stageIndex === 3) {
+      return t('campaign.boss.summary.storyStage4');
+    }
+    return t('campaign.boss.summary.storyGeneric');
+  };
+
+  const getBossChronicle = (): string | null => {
+    if (!battle.boss) {
+      return null;
+    }
+    if (usedRelicCount >= 2) {
+      return t('campaign.boss.summary.chronicleFullCounter', {
+        turns: String(battle.turn),
+      });
+    }
+    if (usedRelicCount === 1) {
+      return t('campaign.boss.summary.chroniclePartialCounter', {
+        turns: String(battle.turn),
+        usedCount: '1',
+      });
+    }
+    return t('campaign.boss.summary.chronicleBruteForce', {
+      turns: String(battle.turn),
+    });
+  };
+
+  const getDefeatDiagnosis = (): { message: string; missingSourceStage: number | null } => {
+    const boss = battle.boss;
+    if (!boss) {
+      return {
+        message: t('campaign.boss.summary.diagnosisCultist'),
+        missingSourceStage: null,
+      };
+    }
+    const missingItems = boss.items.filter((item) => !item.owned);
+    if (missingItems.length > 0) {
+      const names = missingItems
+        .map((item) => storyItemMeta(item.id, item.effect, t).name)
+        .join(' & ');
+      return {
+        message: t('campaign.boss.summary.diagnosisMissingRelics', { items: names }),
+        missingSourceStage: missingItems[0]!.sourceStageIndex,
+      };
+    }
+    const shieldItem = boss.items.find((item) => item.effect === 'break-shield');
+    if (shieldItem && shieldItem.owned && !shieldItem.used && boss.shieldActive) {
+      return {
+        message: t('campaign.boss.summary.diagnosisUnusedShield'),
+        missingSourceStage: null,
+      };
+    }
+    const enrageItem = boss.items.find((item) => item.effect === 'suppress-enrage');
+    if (enrageItem && enrageItem.owned && !enrageItem.used && boss.phase === 2) {
+      return {
+        message: t('campaign.boss.summary.diagnosisUnusedEnrage'),
+        missingSourceStage: null,
+      };
+    }
+    return {
+      message: t('campaign.boss.summary.diagnosisNeedStats'),
+      missingSourceStage: null,
+    };
+  };
+
+  if (outcome === 'fled') {
+    return (
+      <Panel style={styles.fledPanel}>
+        <View style={styles.badgeWrapFled}>
+          <AppText variant="label" color={colors.gold}>
+            🏃 {t('campaign.boss.summary.fledBadge')}
+          </AppText>
+        </View>
+        <AppText variant="heading" color={colors.ivory}>
+          {t('campaign.boss.summary.fledTitle')}
+        </AppText>
+        <AppText variant="caption" color={colors.parchmentDim}>
+          {t('campaign.boss.summary.fledHint')}
+        </AppText>
+        <View style={styles.actionsStack}>
+          {isDemo ? (
+            <Button
+              label={t('campaign.boss.combat.replayCurrentBtn')}
+              onPress={onReplayCurrentDemoStage}
+              disabled={inputLocked}
+            />
+          ) : null}
+          <Button
+            tone={isDemo ? 'secondary' : 'primary'}
+            label={t('campaign.backToRoad')}
+            onPress={onReturnToRoad}
+            disabled={inputLocked}
+          />
+        </View>
+      </Panel>
+    );
+  }
+
+  if (outcome === 'defeat') {
+    const diagnosis = getDefeatDiagnosis();
+    const boss = battle.boss;
+    const bossPhaseNum = boss?.phase ?? 1;
+    const shieldCountered = boss ? !boss.shieldActive : false;
+    const enrageCountered = boss ? boss.enrage === 'suppressed' : false;
+    const fallenKnightFrame =
+      KNIGHT_ANIMATIONS.death[KNIGHT_ANIMATIONS.death.length - 1] ?? KNIGHT_ANIMATIONS.death[0]!;
+
+    return (
+      <Panel style={styles.defeatPanel}>
+        {/* Crimson Pixel-2D Defeat Diorama Header */}
+        <View style={styles.defeatHeroBanner}>
+          <Image
+            source={BOSS_MAP_ASSETS.phase2}
+            resizeMode="cover"
+            style={[styles.bannerBgImg, WEB_PIXEL_STYLE]}
+          />
+          <View style={styles.defeatVignette} />
+          <View style={styles.bannerContent}>
+            <View style={styles.bannerTextCol}>
+              <View style={styles.badgeWrapDefeat}>
+                <AppText variant="label" color={colors.ivory}>
+                  💀 {t('campaign.boss.summary.defeatBadge')}
+                </AppText>
+              </View>
+              <AppText variant="title" color={colors.ivory}>
+                {hasBoss
+                  ? t('campaign.boss.summary.bossDefeatTitle')
+                  : t('campaign.boss.summary.stageDefeatTitle', { stage: String(stageNumber) })}
+              </AppText>
+            </View>
+
+            <View style={styles.defeatSpritesRow}>
+              <Image
+                source={fallenKnightFrame.source}
+                resizeMode="contain"
+                style={[styles.fallenKnightImg, WEB_PIXEL_STYLE]}
+              />
+              {hasBoss ? (
+                <PixelSprite
+                  frames={
+                    bossPhaseNum === 2 && boss?.enrage === 'active'
+                      ? BOSS_ANIMATIONS.phase2Idle
+                      : BOSS_ANIMATIONS.phase1Idle
+                  }
+                  scale={0.95}
+                  fps={5}
+                  loop
+                  flipX
+                />
+              ) : null}
+            </View>
+          </View>
+        </View>
+
+        {/* Enemy Surviving HP Bar */}
+        <View style={styles.survivingHpBox}>
+          <AppText variant="label" color={colors.parchment}>
+            {t('campaign.boss.summary.enemyHpLeft', {
+              enemy: enemyName,
+              hp: String(battle.enemy.hp),
+              maxHp: String(battle.enemy.maxHp),
+              phase: String(bossPhaseNum),
+            })}
+          </AppText>
+          <ProgressBar value={battle.enemy.hp} max={battle.enemy.maxHp} fill={colors.danger} />
+        </View>
+
+        {/* Boss Mechanic Autopsy Checklist */}
+        {boss ? (
+          <View style={styles.autopsyGrid}>
+            <View
+              style={[
+                styles.autopsyChip,
+                shieldCountered ? styles.autopsyPass : styles.autopsyFail,
+              ]}
+            >
+              <AppText
+                variant="caption"
+                color={shieldCountered ? colors.sage : '#FFB4A8'}
+              >
+                {shieldCountered
+                  ? t('campaign.boss.summary.autopsyShieldPass')
+                  : t('campaign.boss.summary.autopsyShieldFail')}
+              </AppText>
+            </View>
+            <View
+              style={[
+                styles.autopsyChip,
+                enrageCountered ? styles.autopsyPass : styles.autopsyFail,
+              ]}
+            >
+              <AppText
+                variant="caption"
+                color={enrageCountered ? colors.sage : '#FFB4A8'}
+              >
+                {enrageCountered
+                  ? t('campaign.boss.summary.autopsyEnragePass')
+                  : t('campaign.boss.summary.autopsyEnrageFail')}
+              </AppText>
+            </View>
+          </View>
+        ) : null}
+
+        {/* Settlement / Gold Loss */}
+        {isSettlementPending ? (
+          <AppText variant="caption" color={colors.parchmentDim}>
+            {t('campaign.boss.summary.settlementPending')}
+          </AppText>
+        ) : isSettlementUnconfirmed ? (
+          <View style={styles.unconfirmedBox}>
+            <AppText variant="caption" color={colors.ivory}>
+              ⚠️ {t('campaign.boss.summary.settlementUnconfirmed')}
+            </AppText>
+          </View>
+        ) : rewards && rewards.goldLost > 0 ? (
+          <View style={styles.rewardPillsRow}>
+            <View style={styles.lossPill}>
+              <AppText variant="label" color="#FF8A7A">
+                {t('campaign.result.goldLost', { value: String(rewards.goldLost) })}
+              </AppText>
+            </View>
+          </View>
+        ) : null}
+
+        {/* Smart Tactical Diagnosis */}
+        <View style={styles.diagnosisBox}>
+          <AppText variant="label" color={colors.goldBright}>
+            {t('campaign.boss.summary.diagnosisHeader')}
+          </AppText>
+          <AppText variant="caption" color={colors.ivory}>
+            {diagnosis.message}
+          </AppText>
+        </View>
+
+        {/* Actionable Recovery CTAs */}
+        <View style={styles.actionsStack}>
+          {diagnosis.missingSourceStage !== null ? (
+            <Button
+              label={t('campaign.boss.summary.goCollectRelicCta', {
+                stage: String(diagnosis.missingSourceStage + 1),
+              })}
+              onPress={() => onReplaySourceStageForRelic(diagnosis.missingSourceStage!)}
+              disabled={inputLocked}
+            />
+          ) : null}
+          {isDemo ? (
+            <Button
+              tone={diagnosis.missingSourceStage !== null ? 'secondary' : 'primary'}
+              label={t('campaign.boss.combat.replayCurrentBtn')}
+              onPress={onReplayCurrentDemoStage}
+              disabled={inputLocked}
+            />
+          ) : null}
+          <Button
+            tone="secondary"
+            label={t('campaign.boss.summary.goRealQuestsCta')}
+            onPress={onGoQuests}
+            disabled={inputLocked}
+          />
+          <Button
+            tone="secondary"
+            label={t('campaign.backToRoad')}
+            onPress={onReturnToRoad}
+            disabled={inputLocked}
+          />
+        </View>
+      </Panel>
+    );
+  }
+
+  // VICTORY STATE
+  const chronicle = getBossChronicle();
+
+  return (
+    <Panel style={styles.victoryPanel}>
+      {/* Golden Pixel-2D Victory Banner */}
+      <View style={styles.victoryHeroBanner}>
+        <Image
+          source={BOSS_MAP_ASSETS.phase1}
+          resizeMode="cover"
+          style={[styles.bannerBgImg, WEB_PIXEL_STYLE]}
+        />
+        <View style={styles.victoryVignette} />
+        <View style={styles.bannerContent}>
+          <View style={styles.bannerTextCol}>
+            <View style={styles.badgeWrapVictory}>
+              <AppText variant="label" color={colors.ink}>
+                🏆{' '}
+                {hasBoss
+                  ? t('campaign.boss.summary.bossVictoryBadge')
+                  : t('campaign.boss.summary.stageVictoryBadge', { stage: String(stageNumber) })}
+              </AppText>
+            </View>
+            <AppText variant="title" color={colors.goldBright}>
+              {hasBoss
+                ? t('campaign.boss.summary.bossVictoryTitle')
+                : t('campaign.boss.summary.stageVictoryTitle')}
+            </AppText>
+          </View>
+          <PixelSprite frames={KNIGHT_ANIMATIONS.idle} scale={1.15} fps={6} loop />
+        </View>
+      </View>
+
+      {/* Battle Performance Stats Strip */}
+      <View style={styles.metricsRow}>
+        <View style={styles.metricTile}>
+          <AppText variant="caption" color={colors.parchmentDim}>
+            {t('campaign.boss.summary.statTurns')}
+          </AppText>
+          <AppText variant="stat" color={colors.goldBright}>
+            {battle.turn}
+          </AppText>
+        </View>
+        {hasBoss ? (
+          <View style={styles.metricTile}>
+            <AppText variant="caption" color={colors.parchmentDim}>
+              {t('campaign.boss.summary.statRelicsUsed')}
+            </AppText>
+            <AppText variant="stat" color={colors.sage}>
+              {usedRelicCount}/{totalRelicCount}
+            </AppText>
+          </View>
+        ) : null}
+        <View style={styles.metricTile}>
+          <AppText variant="caption" color={colors.parchmentDim}>
+            {t('campaign.boss.summary.statHpLeft')}
+          </AppText>
+          <AppText variant="stat" color={colors.ivory}>
+            {hpPctLeft}%
+          </AppText>
+        </View>
+      </View>
+
+      {/* Unlocked Story Fragment */}
+      <View style={styles.storyFragmentBox}>
+        <AppText variant="label" color={colors.gold}>
+          {t('campaign.boss.summary.storyUnlockedHeader')}
+        </AppText>
+        <AppText variant="caption" color={colors.parchment} style={styles.italicCopy}>
+          “{getVictoryStoryFragment()}”
+        </AppText>
+      </View>
+
+      {/* Controlled Boss Battle Chronicle */}
+      {chronicle ? (
+        <View style={styles.chronicleBox}>
+          <AppText variant="label" color={colors.goldBright}>
+            {t('campaign.boss.summary.chronicleHeader')}
+          </AppText>
+          <AppText variant="caption" color={colors.ivory}>
+            {chronicle}
+          </AppText>
+        </View>
+      ) : null}
+
+      {/* Newly Earned Story Relic Showcase (Real Mode OR Stage 2/4 Demo Drop) */}
+      {(!isSettlementPending && !isSettlementUnconfirmed && earnedStoryItems.length > 0) ||
+      (isDemo && stageStoryDrop) ? (
+        <View style={styles.earnedRelicCard}>
+          <AppText variant="label" color={colors.goldBright}>
+            {t('campaign.boss.summary.earnedRelicHeader')}
+          </AppText>
+          {(isDemo && stageStoryDrop
+            ? [stageStoryDrop.itemId]
+            : earnedStoryItems
+          ).map((itemId) => {
+            const meta = storyItemMeta(
+              itemId,
+              itemId === 'ch1-shield-counter' ? 'break-shield' : 'suppress-enrage',
+              t,
+            );
+            return (
+              <View key={itemId} style={styles.earnedRelicRow}>
+                <View style={styles.earnedRelicSocket}>
+                  <Image
+                    source={
+                      meta.icon === 'pouch'
+                        ? BOSS_UI_ASSETS.lootPouch
+                        : BOSS_UI_ASSETS.counterScroll
+                    }
+                    resizeMode="contain"
+                    style={[styles.earnedRelicImg, WEB_PIXEL_STYLE]}
+                  />
+                </View>
+                <View style={styles.earnedRelicCopy}>
+                  <AppText variant="heading" color={colors.ivory}>
+                    {meta.name}
+                  </AppText>
+                  <AppText variant="caption" color={colors.goldBright}>
+                    {meta.weaknessTag}
+                  </AppText>
+                  <AppText variant="caption" color={colors.parchment}>
+                    {meta.description}
+                  </AppText>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+
+      {/* Settlement & Confirmed Rewards */}
+      {isSettlementPending ? (
+        <AppText variant="caption" color={colors.parchmentDim}>
+          {t('campaign.boss.summary.settlementPending')}
+        </AppText>
+      ) : isSettlementUnconfirmed ? (
+        <View style={styles.unconfirmedBox}>
+          <AppText variant="caption" color={colors.ivory}>
+            ⚠️ {t('campaign.boss.summary.settlementUnconfirmed')}
+          </AppText>
+        </View>
+      ) : isDemo ? (
+        <View style={styles.rewardsBox}>
+          <AppText variant="caption" color={colors.parchmentDim}>
+            {t('campaign.boss.summary.demoRewardsTag')}
+          </AppText>
+          {hasBoss ? (
+            <AppText variant="caption" color={colors.gold}>
+              {t('campaign.boss.summary.balanceProof')}
+            </AppText>
+          ) : null}
+        </View>
+      ) : rewards ? (
+        <View style={styles.rewardsBox}>
+          <AppText variant="label" color={colors.gold}>
+            {t('campaign.boss.summary.rewardsHeader')}
+          </AppText>
+          <View style={styles.rewardPillsRow}>
+            {rewards.experience > 0 ? (
+              <View style={styles.rewardPill}>
+                <AppText variant="label" color={colors.sage}>
+                  {t('campaign.result.exp', { value: String(rewards.experience) })}
+                </AppText>
+              </View>
+            ) : null}
+            {rewards.gold > 0 ? (
+              <View style={styles.rewardPill}>
+                <AppText variant="label" color={colors.goldBright}>
+                  {t('campaign.result.gold', { value: String(rewards.gold) })}
+                </AppText>
+              </View>
+            ) : null}
+            {rewards.lootItemId ? (
+              <View style={styles.rewardPill}>
+                <AppText variant="label" color={colors.ivory}>
+                  {t('campaign.result.loot', {
+                    item: t(`items.${rewards.lootItemId}.name`, {
+                      defaultValue: rewards.lootItemId,
+                    }),
+                  })}
+                </AppText>
+              </View>
+            ) : null}
+          </View>
+          {hasBoss ? (
+            <AppText variant="caption" color={colors.parchmentDim}>
+              {t('campaign.boss.summary.balanceProof')}
+            </AppText>
+          ) : null}
+          {refreshRequired ? (
+            <AppText variant="caption" color={colors.gold}>
+              {t('campaign.boss.summary.settlementRefreshHint')}
+            </AppText>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* Post-Victory Actions */}
+      <View style={styles.actionsStack}>
+        {isDemo && stageStoryDrop ? (
+          <Button
+            tone={demoDropPending ? 'primary' : 'secondary'}
+            label={
+              demoItemAlreadyOwned
+                ? t('campaign.boss.combat.ownedRelicBtn', { name: stageStoryDrop.name })
+                : t('campaign.boss.combat.pickupRelicBtn', {
+                    icon: stageStoryDrop.icon === 'scroll' ? '📜' : '🎒',
+                    name: stageStoryDrop.name,
+                  })
+            }
+            onPress={onPickupDemoStageItem}
+            disabled={!demoDropPending}
+          />
+        ) : null}
+
+        {hasNextDemoStage ? (
+          <Button
+            tone={demoDropPending ? 'secondary' : 'primary'}
+            label={
+              battle.stageIndex + 1 === 4
+                ? t('campaign.boss.combat.nextStageBossBtn')
+                : t('campaign.boss.combat.nextStageCultistBtn', {
+                    stage: String(battle.stageIndex + 2),
+                    count: String(getChapter1CultistCount(battle.stageIndex + 1)),
+                  })
+            }
+            onPress={onNextDemoStage}
+            disabled={inputLocked}
+          />
+        ) : null}
+
+        {!isDemo &&
+        !isSettlementPending &&
+        !isSettlementUnconfirmed &&
+        battle.stageIndex < CHAPTER_1_STAGE_COUNT - 1 ? (
+          <Button
+            label={inputLocked ? t('campaign.opening') : t('campaign.fightNext')}
+            onPress={onFightNextRealStage}
+            disabled={inputLocked}
+          />
+        ) : null}
+
+        {isDemo ? (
+          <Button
+            tone={hasNextDemoStage ? 'secondary' : 'primary'}
+            label={t('campaign.boss.combat.replayCurrentBtn')}
+            onPress={onReplayCurrentDemoStage}
+            disabled={inputLocked}
+          />
+        ) : null}
+
+        <Button
+          tone={!isDemo && hasBoss ? 'primary' : 'secondary'}
+          label={t('campaign.backToRoad')}
+          onPress={onReturnToRoad}
+          disabled={inputLocked}
+        />
+      </View>
+    </Panel>
+  );
+}
+
+const styles = StyleSheet.create({
+  victoryPanel: {
+    borderColor: colors.goldBright,
+    backgroundColor: '#16130E',
+    gap: spacing.md,
+    marginBottom: spacing.md,
+  },
+  defeatPanel: {
+    borderColor: colors.danger,
+    backgroundColor: '#1A100F',
+    gap: spacing.md,
+    marginBottom: spacing.md,
+  },
+  fledPanel: {
+    borderColor: colors.lineStrong,
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  victoryHeroBanner: {
+    position: 'relative',
+    borderRadius: radius.xs,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    overflow: 'hidden',
+    minHeight: 118,
+    justifyContent: 'center',
+  },
+  defeatHeroBanner: {
+    position: 'relative',
+    borderRadius: radius.xs,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    overflow: 'hidden',
+    minHeight: 118,
+    justifyContent: 'center',
+  },
+  bannerBgImg: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+  },
+  victoryVignette: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(22, 18, 10, 0.76)',
+  },
+  defeatVignette: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(34, 12, 10, 0.78)',
+  },
+  bannerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    gap: spacing.md,
+    zIndex: 2,
+  },
+  bannerTextCol: {
+    flex: 1,
+    gap: 6,
+  },
+  defeatSpritesRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: spacing.xs,
+  },
+  fallenKnightImg: {
+    width: 68,
+    height: 54,
+  },
+  badgeWrapVictory: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.goldBright,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radius.xs,
+  },
+  badgeWrapDefeat: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.danger,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radius.xs,
+  },
+  badgeWrapFled: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.goldDeep,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radius.xs,
+  },
+  metricsRow: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
+  metricTile: {
+    flex: 1,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    borderRadius: radius.xs,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    alignItems: 'center',
+    gap: 2,
+  },
+  storyFragmentBox: {
+    backgroundColor: '#221B11',
+    borderWidth: 1,
+    borderColor: colors.gold,
+    borderRadius: radius.xs,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  italicCopy: {
+    fontStyle: 'italic',
+  },
+  chronicleBox: {
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    borderRadius: radius.xs,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  earnedRelicCard: {
+    backgroundColor: '#251D10',
+    borderWidth: 2,
+    borderColor: colors.goldBright,
+    borderRadius: radius.xs,
+    padding: spacing.md,
+    gap: spacing.sm,
+  },
+  earnedRelicRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  earnedRelicSocket: {
+    width: 56,
+    height: 56,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    borderRadius: radius.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  earnedRelicImg: {
+    width: 42,
+    height: 36,
+  },
+  earnedRelicCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  rewardsBox: {
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.xs,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  rewardPillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  rewardPill: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+    borderRadius: radius.xs,
+    borderWidth: 1,
+    borderColor: colors.goldDeep,
+    backgroundColor: colors.surface,
+  },
+  lossPill: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+    borderRadius: radius.xs,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    backgroundColor: '#2C1412',
+  },
+  survivingHpBox: {
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.lineStrong,
+    borderRadius: radius.xs,
+    padding: spacing.sm,
+    gap: spacing.xs,
+  },
+  autopsyGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  autopsyChip: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.xs,
+    borderWidth: 1,
+  },
+  autopsyPass: {
+    backgroundColor: '#152215',
+    borderColor: colors.sage,
+  },
+  autopsyFail: {
+    backgroundColor: '#2C1412',
+    borderColor: colors.danger,
+  },
+  diagnosisBox: {
+    backgroundColor: '#261412',
+    borderWidth: 1,
+    borderColor: colors.danger,
+    borderRadius: radius.xs,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  unconfirmedBox: {
+    backgroundColor: '#381814',
+    borderWidth: 1,
+    borderColor: colors.danger,
+    borderRadius: radius.xs,
+    padding: spacing.md,
+  },
+  actionsStack: {
+    gap: spacing.xs,
+  },
+});
