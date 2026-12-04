@@ -271,10 +271,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderColor: colors.lineStrong,
   },
-  shieldActive: {
-    backgroundColor: '#251F14',
-    borderColor: colors.gold,
-  },
   shieldUnlockReady: {
     backgroundColor: '#3D2B0D',
     borderColor: '#FFE066',
