@@ -37,6 +37,24 @@ const isoTimestamp = z
   .iso.datetime({ offset: true })
   .transform((value) => new Date(value).toISOString());
 
+export const campaignBossConfigSchema = z.object({
+  enrageHpPercent: z.number().int().min(1).max(99),
+  enrageAttackBonus: z.number().int().positive(),
+  shieldDamagePercent: z.number().int().min(1).max(99),
+  requiresStoryItems: z.boolean(),
+  storyItems: z.array(z.object({
+    id: z.string().min(1),
+    sourceStageIndex: z.number().int().nonnegative(),
+    effect: z.enum(['break-shield', 'suppress-enrage']),
+  })).min(2).max(3),
+}).refine(
+  ({ storyItems }) =>
+    new Set(storyItems.map(({ id }) => id)).size === storyItems.length &&
+    storyItems.some(({ effect }) => effect === 'break-shield') &&
+    storyItems.some(({ effect }) => effect === 'suppress-enrage'),
+  'Boss items need unique IDs and both counterplay effects.',
+);
+
 export const characterStatsSchema = z.object({
   strength: z.number().int().nonnegative(),
   vitality: z.number().int().nonnegative(),

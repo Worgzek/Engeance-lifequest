@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { ACHIEVEMENTS, findMilestone } from '../src/domain/catalog/achievements';
-import { CAMPAIGN_CHAPTERS, campaignStageCount, findCampaignStage } from '../src/domain/catalog/campaign';
+import { CAMPAIGN_CHAPTERS, CHAPTER_ONE_BOSS_STAGE, campaignStageCount, findCampaignStage } from '../src/domain/catalog/campaign';
 import { CHARACTER_CLASSES } from '../src/domain/catalog/classes';
 import { EQUIPMENT_CATALOG, findCatalogItem } from '../src/domain/catalog/items';
 import { SIDE_QUEST_TEMPLATES, SYSTEM_QUEST_TEMPLATES } from '../src/domain/catalog/systemQuests';
@@ -10,10 +10,16 @@ import { DomainError } from '../src/domain/errors';
 import {
   BASE_STAT_VALUE,
   CAMPAIGN_CHAPTER_STAGE_COUNTS,
+  CAMPAIGN_SKILL_MP_COST,
   CLASS_PRIMARY_STAT_BONUS,
   PASSIVE_EXPERIENCE_RATE,
   STAT_POINTS_PER_LEVEL,
 } from '../src/domain/rules';
+import {
+  availableCampaignStoryItems,
+  createCampaignBossState,
+  getCampaignBossPreparation,
+} from '../src/domain/services/bossCombatService';
 import {
   advanceCampaignProgress,
   defaultCampaignProgress,
@@ -63,6 +69,7 @@ import {
 import { en } from '../src/locales/en';
 import { vi } from '../src/locales/vi';
 import { useRewardNoticeStore } from '../src/stores/rewardNoticeStore';
+import { useCampaignStore } from '../src/stores/campaignStore';
 import { rewardForDifficulty } from '../src/domain/services/rewardService';
 import {
   adventureBonus,
@@ -2942,9 +2949,169 @@ function checkCampaignRules(): void {
   assert.equal(chapterDone.stagesCleared, 0);
 }
 
+function checkChapterOneBoss(): void {
+  const stage = CHAPTER_ONE_BOSS_STAGE;
+  const config = stage.boss!;
+  const [shieldItem, enrageItem] = config.storyItems;
+  assert.ok(shieldItem && enrageItem);
+  assert.equal(stage.id, 'campaign-ch1-st5');
+  let progress = defaultCampaignProgress('player-1', timestamp);
+  assert.equal(getCampaignBossPreparation(progress).isNext, false);
+  assert.deepEqual(getCampaignBossPreparation(progress).missingItemIds, [shieldItem.id, enrageItem.id]);
+  for (let index = 0; index < stage.stageIndex; index += 1) {
+    const precedingStage = findCampaignStage(1, index)!;
+    assert.equal(precedingStage.boss, undefined);
+    progress = advanceCampaignProgress(progress, precedingStage, timestamp);
+    assert.equal(getCampaignBossPreparation(progress).items.filter(({ owned }) => owned).length,
+      index === 0 ? 0 : index === 3 ? 2 : 1);
+  }
+  assert.equal(getCampaignBossPreparation(progress).isNext, true);
+  assert.deepEqual(getCampaignBossPreparation(progress).missingItemIds, []);
+  assert.deepEqual(getCampaignBossPreparation(advanceCampaignProgress(progress, stage, timestamp)).missingItemIds, []);
+
+  const battle = startCampaignBattle(progress, character({ classId: 'warrior' }), emptyGear(), []);
+  const activate = (state: typeof battle, itemId: string) =>
+    resolveCampaignAction(state, { type: 'use-item', itemId }, null, 1, 0.5);
+  assert.equal(battle.boss?.phase, 1);
+  assert.equal(battle.boss?.shieldActive, true);
+  assert.deepEqual(availableCampaignStoryItems(battle).map(({ id }) => id), [shieldItem.id]);
+  const missingItems = { ...battle, boss: createCampaignBossState(config, []) };
+  assert.deepEqual(availableCampaignStoryItems(missingItems), []);
+  assert.throws(() => activate(missingItems, shieldItem.id), { message: 'story_item_not_owned' });
+  assert.throws(() => createCampaignBossState({ ...config, requiresStoryItems: true }, [shieldItem.id]), {
+    message: 'boss_items_required',
+  });
+  assert.equal(createCampaignBossState({ ...config, requiresStoryItems: true }, [shieldItem.id, enrageItem.id]).phase, 1);
+  assert.throws(() => activate(battle, 'unknown-item'), { message: 'story_item_invalid' });
+  assert.throws(() => activate(battle, enrageItem.id), { message: 'enrage_inactive' });
+  assert.throws(() => activate(startCampaignBattle(defaultCampaignProgress('player-1', timestamp), character(), emptyGear(), []),
+    shieldItem.id), { message: 'story_item_invalid' });
+
+  const shieldHit = resolveCampaignAction(battle, 'attack', null, 1, 0.5);
+  const hit = shieldHit.events.find((event) => event.type === 'player-hit');
+  assert.ok(hit && hit.shieldAbsorbed > 0 && hit.damage === battle.enemy.hp - shieldHit.enemy.hp);
+  const debuffed = activate(battle, shieldItem.id);
+  assert.equal(debuffed.boss?.shieldActive, false);
+  assert.equal(battle.boss?.shieldActive, true);
+  assert.equal(debuffed.player.mp, battle.player.mp);
+  assert.equal(debuffed.turn, battle.turn + 1);
+  assert.equal(debuffed.events.find((event) => event.type === 'shield-broken')?.cause, 'item');
+  assert.throws(() => activate(debuffed, shieldItem.id), { message: 'story_item_already_used' });
+  const fullHit = resolveCampaignAction(debuffed, 'attack', null, 1, 0.5);
+  assert.equal(debuffed.enemy.hp - fullHit.enemy.hp, hit.damage + hit.shieldAbsorbed);
+
+  const threshold = Math.floor(battle.enemy.maxHp * config.enrageHpPercent / 100);
+  const transition = resolveCampaignAction({
+    ...battle, enemy: { ...battle.enemy, hp: threshold + 1 }, player: { ...battle.player, attack: 4 },
+  }, 'attack', null, 1, 0.5);
+  assert.equal(transition.enemy.hp, threshold);
+  assert.equal(transition.boss?.phase, 2);
+  assert.equal(transition.boss?.enrage, 'active');
+  assert.equal(transition.boss?.shieldActive, false);
+  assert.equal(transition.events.find((event) => event.type === 'shield-broken')?.cause, 'phase-change');
+  assert.throws(() => activate(transition, shieldItem.id), { message: 'shield_inactive' });
+  assert.deepEqual(availableCampaignStoryItems(transition).map(({ id }) => id), [enrageItem.id]);
+  const suppressed = activate(transition, enrageItem.id);
+  assert.equal(suppressed.boss?.enrage, 'suppressed');
+  assert.equal(transition.player.hp - suppressed.player.hp + config.enrageAttackBonus,
+    battle.player.hp - transition.player.hp);
+  assert.throws(() => activate(suppressed, enrageItem.id), { message: 'story_item_already_used' });
+  const skill = resolveCampaignAction(suppressed, 'skill', 'power_strike', 1, 0.5);
+  assert.equal(skill.player.mp, suppressed.player.mp - CAMPAIGN_SKILL_MP_COST);
+  assert.equal(skill.events.filter((event) => event.type === 'phase-changed').length, 1);
+  assert.throws(() => resolveCampaignAction({
+    ...battle, player: { ...battle.player, mp: CAMPAIGN_SKILL_MP_COST - 1 },
+  }, 'skill', 'power_strike', 1, 0.5), { message: 'not_enough_mp' });
+
+  const won = resolveCampaignAction({ ...battle, enemy: { ...battle.enemy, hp: 1 } }, 'attack', null, 1, 0.5);
+  assert.equal(won.outcome, 'victory');
+  assert.equal(won.player.hp, battle.player.hp);
+  assert.equal(won.events.some((event) => event.type === 'phase-changed'), false);
+  const lost = resolveCampaignAction({ ...battle, player: { ...battle.player, hp: 1 } }, 'attack', null, 1, 0.5);
+  assert.equal(lost.outcome, 'defeat');
+  assert.equal(lost.player.hp, 0);
+  const escaped = resolveCampaignAction(battle, 'run', null, 1, 0.1);
+  assert.equal(escaped.outcome, 'fled');
+  assert.equal(escaped.events.some((event) => event.type === 'enemy-hit'), false);
+  const failedRun = resolveCampaignAction(battle, 'run', null, 1, 0.99);
+  assert.ok(failedRun.player.hp < battle.player.hp);
+  assert.ok(failedRun.events.some((event) => event.type === 'run-failed'));
+  for (const terminal of [won, lost, escaped]) {
+    assert.deepEqual(terminal.events.at(-1), {
+      type: 'battle-ended', outcome: terminal.outcome, turn: battle.turn,
+    });
+    assert.throws(() => activate(terminal, shieldItem.id), { message: 'battle_over' });
+    assert.throws(() => resolveCampaignAction(terminal, 'attack', null, 1, 0.5), { message: 'battle_over' });
+  }
+  assert.deepEqual(planCampaignRewards(stage, 'victory', 100, [], [], 0.99),
+    { experience: 7, gold: 3, lootItemId: null, goldLost: 0 });
+  assert.deepEqual(planCampaignRewards(stage, 'defeat', 3, [], [], 0.99),
+    { experience: 0, gold: 0, lootItemId: null, goldLost: 3 });
+  assert.deepEqual(planCampaignRewards(stage, 'fled', 100, [], [], 0.99),
+    { experience: 0, gold: 0, lootItemId: null, goldLost: 0 });
+
+  const store = useCampaignStore.getState();
+  assert.equal(store.beginAction(), true);
+  assert.equal(store.beginAction(), false);
+  store.publishBattle(won, {
+    playerId: won.playerId, stageId: won.stageId, outcome: 'victory', settlement: 'unconfirmed',
+    rewards: null, earnedStoryItemIds: [],
+  }, progress);
+  assert.equal(useCampaignStore.getState().lastRewards, null);
+  store.setProgress({ ...progress, playerId: 'other-player' });
+  assert.equal(useCampaignStore.getState().battle, null);
+  assert.equal(useCampaignStore.getState().summary, null);
+  store.setProgress(null);
+  store.endAction();
+
+  const bareGear = emptyGear();
+  const cloak = purchaseItemRecord({
+    player: player({ gold: 45 }), inventory: bareGear, itemId: 'travel-cloak',
+    entryId: 'boss-cloak', purchasedAt: timestamp,
+  });
+  const cloakGear = equipItemRecord(cloak.inventory, 'travel-cloak').inventory;
+  const unequipped = unequipItemRecord(cloakGear, 'armor').inventory;
+  const results = CHARACTER_CLASSES.map(({ id, skillId }) => {
+    const hero = character({ classId: id });
+    const bare = startCampaignBattle(progress, hero, bareGear, []);
+    const armored = startCampaignBattle(progress, hero, cloakGear, []);
+    assert.ok(armored.player.maxHp > bare.player.maxHp && armored.player.defense > bare.player.defense);
+    assert.deepEqual(startCampaignBattle(progress, hero, unequipped, []).player, bare.player);
+    const play = (initial: typeof battle, roll: number) => {
+      let current = initial;
+      let actions = 0;
+      while (current.outcome === 'ongoing' && actions < 30) {
+        const item = availableCampaignStoryItems(current)[0];
+        if (item) {
+          current = resolveCampaignAction(current, { type: 'use-item', itemId: item.id }, null, 1, roll);
+        } else if (current.player.mp >= CAMPAIGN_SKILL_MP_COST) {
+          current = resolveCampaignAction(current, 'skill', skillId, 1, roll);
+        } else {
+          current = resolveCampaignAction(current, 'attack', null, 1, roll);
+        }
+        actions += 1;
+      }
+      assert.equal(current.outcome, 'victory', `${id}, roll ${roll}, ${initial.player.maxHp} starting HP`);
+      assert.equal(current.events.filter(({ type }) => type === 'story-item-used').length, 2);
+      assert.equal(current.events.filter(({ type }) => type === 'phase-changed').length, 1);
+      return actions;
+    };
+    const bareActions = [0, 0.5, 0.999].map((roll) => play(bare, roll));
+    const armoredActions = [0, 0.5, 0.999].map((roll) => play(armored, roll));
+    return {
+      class: id,
+      bareMin: Math.min(...bareActions), bareMax: Math.max(...bareActions),
+      cloakMin: Math.min(...armoredActions), cloakMax: Math.max(...armoredActions),
+    };
+  });
+  console.log('Chapter 1 Boss fixture action counts (rolls 0, 0.5 and 0.999, base stats):');
+  console.table(results);
+}
+
 checkActivityRules();
 checkAchievementRules();
 checkCampaignRules();
+checkChapterOneBoss();
 checkCompletionRollback()
   .then(() => checkProgressPersistence())
   // Local SQLite migration fixtures removed after the Supabase cutover.

@@ -185,6 +185,16 @@ The Story tab is a separate loop from IRL Main Story quests. It has five chapter
 
 Each battle is turn-based. The player chooses Attack, Skill, or Run. Attack deals physical damage. Skill spends MP for a stronger class strike. Run may flee based on agility; a failed run lets the enemy strike. Effective attributes and equipped gear feed player combat stats. Victory grants a small amount of experience and gold, and may drop an unowned catalog item. Defeat subtracts a fixed gold cost (never below zero). Fleeing changes nothing in the save. Daily and weekly quests remain the main experience source.
 
+### Chapter 1 Boss
+
+The fifth stage uses a two-phase Boss with shield and enrage counters. Attack, Skill, and Run use the existing combat rules. Existing equipment still affects combat through effective attributes. A lethal hit ends the battle before a phase change or retaliation.
+
+**Provisional settings.** The Boss starts shielded with 140 HP, 12 attack, and 8 defense. The shield halves Attack and Skill damage, rounded down to a minimum of 1. A surviving Boss at 50% HP or less enters phase 2, drops any remaining shield, and gains 5 attack.
+
+Saved clears of stages 2 and 4 grant the shield and enrage counters, respectively. Entry allows missing items. Breaking the shield requires an active shield. Suppressing enrage requires active enrage and removes its attack bonus for the rest of the fight. Each successful use spends a turn, allows retaliation, and is limited to once per attempt. Items remain owned after use. Rejected actions leave HP, MP, and the turn count unchanged.
+
+The finale keeps its existing rewards. Victory grants 7 EXP, 3 base gold, and a 15% chance of unowned equipment when an eligible item exists. Adventure passives can add victory gold. Defeat deducts up to 18 gold, capped by the current balance. Escape leaves campaign progress and rewards unchanged. Real-life quests retain their existing EXP and gold rules.
+
 ## What the rules refuse
 
 - Negative experience, gold, or attributes
