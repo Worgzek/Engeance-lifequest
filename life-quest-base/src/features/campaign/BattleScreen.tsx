@@ -81,6 +81,9 @@ export function BattleScreen() {
   const [playerStrikeHoldMs, setPlayerStrikeHoldMs] = useState(420);
 
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const scrollChargesRef = useRef(scrollCharges);
+  scrollChargesRef.current = scrollCharges;
+  const handledReplayKeyRef = useRef<string | null>(null);
 
   const clearTimers = useCallback(() => {
     for (const timer of timersRef.current) {
@@ -105,12 +108,12 @@ export function BattleScreen() {
       setStage4ScrollPicked(false);
       setError(null);
       setDemoStageIndex(stageIndex);
-      setDemoState(createDemoStageState(stageIndex, overrideScrolls ?? scrollCharges));
+      setDemoState(createDemoStageState(stageIndex, overrideScrolls ?? scrollChargesRef.current));
       setShakeKey(0);
       setFlashKey(0);
       setPlayerLungeKey(0);
     },
-    [clearTimers, scrollCharges],
+    [clearTimers],
   );
 
   const resetRealOverlay = useCallback(
@@ -120,10 +123,11 @@ export function BattleScreen() {
       setActiveCultistIndex(null);
       setStage4ScrollPicked(false);
       const hasBoss = isChapter1BossStage(stageIndex);
+      const carried = scrollChargesRef.current;
       setLocalPhase(1);
       setLocalShielded(false);
-      setLocalCounterUnlocked(scrollCharges > 0);
-      setLocalCounterCharges(hasBoss ? scrollCharges : 0);
+      setLocalCounterUnlocked(carried > 0);
+      setLocalCounterCharges(hasBoss ? carried : 0);
       setLocalComboCount(0);
       setLocalHeroAnim('idle');
       setLocalAnim('phase1Idle');
@@ -134,7 +138,7 @@ export function BattleScreen() {
       );
       setLocalFloating(null);
     },
-    [clearTimers, scrollCharges],
+    [clearTimers],
   );
 
   useEffect(() => {
@@ -145,12 +149,18 @@ export function BattleScreen() {
 
   useEffect(() => {
     if (params.replayStage === undefined) {
+      handledReplayKeyRef.current = null;
+      return;
+    }
+    const replayKey = `${params.replayStage}:${params.unlocked ?? ''}`;
+    if (handledReplayKeyRef.current === replayKey) {
       return;
     }
     const parsedStage = Number.parseInt(params.replayStage, 10);
     if (Number.isNaN(parsedStage) || parsedStage < 0 || parsedStage >= CHAPTER_1_STAGE_COUNT) {
       return;
     }
+    handledReplayKeyRef.current = replayKey;
     const parsedUnlocked = params.unlocked ? Number.parseInt(params.unlocked, 10) : parsedStage;
     const unlockedCap = Number.isNaN(parsedUnlocked)
       ? parsedStage
@@ -529,11 +539,7 @@ export function BattleScreen() {
           cultistAlive: nextAlive,
           cultistAnim: droppedCount > 0 || defeated ? 'death' : 'idle',
           activeVfx: isHeavyStrike ? 'fireSlash' : null,
-          floatingText: isComboHeavyHit
-            ? `🔥 ĐÒN NẶNG COMBO! -${dmg}`
-            : action === 'skill'
-              ? `⚡ ${skillLabel.toUpperCase()}! -${dmg}`
-              : `ĐÁNH THƯỜNG -${dmg}`,
+          floatingText: `-${dmg} HP`,
           floatingTone: 'crit',
           dialogue: defeated
             ? null
@@ -677,11 +683,7 @@ export function BattleScreen() {
             ? '🛡️ PHASE 2 · BẬT KHIÊN!'
             : isPhase2Protected
               ? `BỊ CHẶN! -${dmg}`
-              : isComboHeavyHit
-                ? `🔥 ĐÒN NẶNG COMBO! -${dmg}`
-                : action === 'skill'
-                  ? `⚡ ${skillLabel.toUpperCase()}! -${dmg}`
-                  : `-${dmg} HP`,
+              : `-${dmg} HP`,
           floatingTone: isPhase2Protected ? 'blocked' : 'crit',
           dialogue: bossDefeated
             ? 'Á... Ngọn lửa của ta... đã tắt...'
@@ -766,17 +768,14 @@ export function BattleScreen() {
       const next = await performCampaignAction(action, skillId);
       const ratio = next.enemy.maxHp > 0 ? next.enemy.hp / next.enemy.maxHp : 1;
 
+      const prevEnemyHp = battle?.enemy.hp ?? next.enemy.hp;
+      const realDmg = Math.max(0, prevEnemyHp - next.enemy.hp);
+
       if (!realHasBoss) {
         setShakeKey((k) => k + 1);
         setLocalCultistAnim(next.outcome === 'victory' ? 'death' : 'idle');
         setLocalVfx(isRealHeavy ? 'fireSlash' : null);
-        setLocalFloating(
-          isRealComboHeavy
-            ? '🔥 ĐÒN NẶNG COMBO!'
-            : action === 'skill'
-              ? `⚡ ${skillLabel.toUpperCase()}!`
-              : 'ĐÁNH THƯỜNG!',
-        );
+        setLocalFloating(realDmg > 0 ? `-${realDmg} HP` : null);
         setLocalFloatingTone('crit');
       } else {
         const shouldEnterP2 = localPhase === 1 && ratio <= BOSS_PHASE_2_HP_RATIO;
@@ -786,13 +785,7 @@ export function BattleScreen() {
           setLocalAnim('transition');
           setLocalDialogue('Đủ rồi! Hộ Thuẫn Cổ Đại — BẬT!');
         }
-        setLocalFloating(
-          isRealComboHeavy
-            ? '🔥 ĐÒN NẶNG COMBO!'
-            : action === 'skill'
-              ? `⚡ ${skillLabel.toUpperCase()}!`
-              : 'ĐÁNH THƯỜNG!',
-        );
+        setLocalFloating(realDmg > 0 ? `-${realDmg} HP` : null);
         setLocalFloatingTone('crit');
         setShakeKey((k) => k + 1);
         setLocalVfx(isRealHeavy ? 'fireSlash' : null);

@@ -95,9 +95,9 @@ export function BossHud({
             ? 'CHUYỂN PHASE 2...'
             : 'PHASE 1 · BÌNH THƯỜNG (CHƯA CÓ KHIÊN)';
 
-  const getBossStatusText = (): string => {
+  const getBossStatusText = (): string | null => {
     if (phase === 1 || phase === 'transition_p2') {
-      return '⚔️ Phase 1: Chưa bật khiên · Đánh xuống dưới 72% HP để kích hoạt Phase 2';
+      return null;
     }
     if (isShielded && !counterUnlocked) {
       return '🛡️ Phase 2 (Khiên bật): Cần Cuộn Sớ Phá Khiên rơi từ quái Ải 4!';
@@ -107,6 +107,8 @@ export function BossHud({
     }
     return '💥 Phase 3: Khiên đã vỡ tan — Tấn công dứt điểm Boss!';
   };
+
+  const statusText = hasBoss ? getBossStatusText() : null;
 
   return (
     <View style={styles.wrapper}>
@@ -164,7 +166,7 @@ export function BossHud({
         </View>
       )}
 
-      {hasBoss ? (
+      {statusText ? (
         <Animated.View
           style={[
             styles.statusPill,
@@ -179,7 +181,7 @@ export function BossHud({
           ]}
         >
           <AppText variant="caption" color={isShielded ? colors.goldBright : colors.ivory}>
-            {getBossStatusText()}
+            {statusText}
           </AppText>
         </Animated.View>
       ) : null}
