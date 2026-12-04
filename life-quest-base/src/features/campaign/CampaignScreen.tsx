@@ -11,6 +11,7 @@ import { CAMPAIGN_CHAPTERS, campaignStageCount } from '@/domain/catalog/campaign
 import { DomainError } from '@/domain/errors';
 import { defaultCampaignProgress, nextPlayableStage } from '@/domain/services/combatService';
 import { BossPreparationCard } from '@/features/campaign/BossPreparationCard';
+import { Chapter2Arena } from '@/features/campaign/boss/Chapter2Arena';
 import { loadCampaignProgress } from '@/game/commands/loadCampaignProgress';
 import { startCampaignBattle } from '@/game/commands/startCampaignBattle';
 import { useLayoutMode } from '@/layout/useLayoutMode';
@@ -46,6 +47,8 @@ export function CampaignScreen() {
   }
 
   const effectiveProgress = progress ?? defaultCampaignProgress(player.id, '');
+  const [ch2DemoOpen, setCh2DemoOpen] = useState(false);
+
   const chapterIndex = effectiveProgress.chapterIndex;
   const stagesCleared = effectiveProgress.stagesCleared;
   const stageTotal = campaignStageCount(chapterIndex);
@@ -169,6 +172,14 @@ export function CampaignScreen() {
                       ? ` · ${t('campaign.locked')}`
                       : ''}
               </AppText>
+              {chapter.index === 2 ? (
+                <View style={{ marginTop: spacing.xs }}>
+                  <Button
+                    label="Thử nghiệm Chương 2"
+                    onPress={() => setCh2DemoOpen(true)}
+                  />
+                </View>
+              ) : null}
             </Panel>
           );
         })}
@@ -183,7 +194,11 @@ export function CampaignScreen() {
         title={t('campaign.title')}
         subtitle={t('campaign.subtitle')}
       />
-      <ResponsiveColumns main={currentRoad} aside={chapters} />
+      {ch2DemoOpen ? (
+        <Chapter2Arena onExit={() => setCh2DemoOpen(false)} />
+      ) : (
+        <ResponsiveColumns main={currentRoad} aside={chapters} />
+      )}
     </Screen>
   );
 }
