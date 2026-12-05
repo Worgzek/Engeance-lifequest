@@ -12,12 +12,11 @@ import Animated, {
 
 import { AppText } from '@/components/ui/AppText';
 import { findCampaignStage } from '@/domain/catalog/campaign';
-import { CH2_MAP_ASSETS } from '@/features/campaign/boss/chapter2Assets';
 import {
-  CHAPTER_2_BOSS_STAGE_INDEX,
-  CHAPTER_2_LEATHER_POUCH_STAGE_INDEX,
-  CHAPTER_2_STAGE_COUNT,
-} from '@/features/campaign/boss/chapter2Config';
+  CH2_ROAD_ASPECT_RATIO,
+  CH2_ROAD_STAGE_ASSETS,
+} from '@/features/campaign/boss/chapter2Assets';
+import { CHAPTER_2_STAGE_COUNT } from '@/features/campaign/boss/chapter2Config';
 import { colors, radius, spacing } from '@/theme';
 
 interface ChapterTwoRoadPathProps {
@@ -29,6 +28,8 @@ interface ChapterTwoRoadPathProps {
   selectedStage?: number | null;
   /** Whether the road can be clicked to fight/inspect. */
   interactive?: boolean;
+  /** Slightly tighter width for post-battle summary view. */
+  compact?: boolean;
   /** Called when clicking a specific stage node. */
   onPressStage?: (stageIndex: number) => void;
   /** Called when clicking the active/current stage or road CTA. */
@@ -40,25 +41,33 @@ const WEB_PIXEL_STYLE =
     ? ({ imageRendering: 'pixelated' } as unknown as ImageStyle)
     : undefined;
 
-const CHAPTER_2_KEY_STAGE_INDEX = 8;
-
-// Render top-to-bottom from Stage 10 (Boss at Temple) down to Stage 1 (Desert entry),
-// alternating left/right offsets to create a clear winding expedition trail.
-const ROAD_INDICES_DESC = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0] as const;
-
-function stepAlignment(stageIndex: number): 'flex-start' | 'center' | 'flex-end' {
-  if (stageIndex === CHAPTER_2_BOSS_STAGE_INDEX) return 'center';
-  const mod = stageIndex % 4;
-  if (mod === 0 || mod === 3) return 'flex-start';
-  if (mod === 1) return 'center';
-  return 'flex-end';
+interface StageHotspot {
+  readonly left: `${number}%`;
+  readonly top: `${number}%`;
+  readonly width: `${number}%`;
+  readonly height: `${number}%`;
 }
+
+// Percentage coordinates calibrated to the 367x1024 pixel road artwork (stages 1..10 bottom-to-top).
+const STAGE_HOTSPOTS: readonly StageHotspot[] = [
+  { left: '37%', top: '85%', width: '26%', height: '7%' },   // Stage 1
+  { left: '48.5%', top: '78%', width: '26%', height: '7%' }, // Stage 2
+  { left: '27%', top: '71.5%', width: '26%', height: '7%' }, // Stage 3
+  { left: '55%', top: '65%', width: '26%', height: '7%' },   // Stage 4
+  { left: '27%', top: '58.5%', width: '26%', height: '7%' }, // Stage 5
+  { left: '37%', top: '52%', width: '26%', height: '7%' },   // Stage 6
+  { left: '49%', top: '44.5%', width: '26%', height: '7%' }, // Stage 7
+  { left: '27%', top: '38.5%', width: '26%', height: '7%' }, // Stage 8
+  { left: '56%', top: '31.5%', width: '26%', height: '7%' }, // Stage 9
+  { left: '34%', top: '8%', width: '41%', height: '15%' },   // Stage 10 (Boss gate)
+];
 
 export function ChapterTwoRoadPath({
   clearedCount,
   justLitIndex = null,
   selectedStage = null,
   interactive = true,
+  compact = false,
   onPressStage,
   onPressRoad,
 }: ChapterTwoRoadPathProps) {
@@ -67,12 +76,15 @@ export function ChapterTwoRoadPath({
   const currentPlayableIndex =
     clampedCleared < CHAPTER_2_STAGE_COUNT ? clampedCleared : null;
 
+  const roadImageIndex = Math.max(0, Math.min(CH2_ROAD_STAGE_ASSETS.length - 1, clampedCleared - 1));
+  const roadImageSource = CH2_ROAD_STAGE_ASSETS[roadImageIndex]!;
+
   const pulse = useSharedValue(1);
   useEffect(() => {
     pulse.value = withRepeat(
       withSequence(
-        withTiming(1.07, { duration: 650, reduceMotion: ReduceMotion.Never }),
-        withTiming(0.96, { duration: 650, reduceMotion: ReduceMotion.Never }),
+        withTiming(1.08, { duration: 650, reduceMotion: ReduceMotion.Never }),
+        withTiming(0.94, { duration: 650, reduceMotion: ReduceMotion.Never }),
       ),
       -1,
       true,
@@ -85,16 +97,19 @@ export function ChapterTwoRoadPath({
     transform: [{ scale: pulse.value }],
   }));
 
-  const mapBackdrop =
-    clampedCleared >= CHAPTER_2_BOSS_STAGE_INDEX
-      ? CH2_MAP_ASSETS.temple
-      : CH2_MAP_ASSETS.desert;
+  const handleStagePress = (stageIdx: number) => {
+    const isCurrent = stageIdx === currentPlayableIndex;
+    if (isCurrent && onPressRoad && !onPressStage) {
+      onPressRoad();
+    } else if (onPressStage) {
+      onPressStage(stageIdx);
+    } else if (onPressRoad) {
+      onPressRoad();
+    }
+  };
 
   return (
     <View style={styles.frame}>
-      <Image source={mapBackdrop} resizeMode="cover" style={[styles.backdrop, WEB_PIXEL_STYLE]} />
-      <View style={styles.vignette} pointerEvents="none" />
-
       <View style={styles.headerStrip}>
         <AppText variant="label" color={colors.goldBright}>
           {t('campaign.chapterTwoRoad.pathHeader')}
@@ -129,109 +144,51 @@ export function ChapterTwoRoadPath({
         })}
       </View>
 
-      {/* Winding 10-stage path */}
-      <View style={styles.trailStack}>
-        {ROAD_INDICES_DESC.map((stageIdx, rowPos) => {
-          const isCleared = stageIdx < clampedCleared;
-          const isCurrent = stageIdx === currentPlayableIndex;
-          const isJustLit = stageIdx === justLitIndex;
-          const isBoss = stageIdx === CHAPTER_2_BOSS_STAGE_INDEX;
+      {/* Pixel-art 10-stage lit road artwork with calibrated stage hotspots */}
+      <View style={[styles.mapViewport, compact ? styles.mapViewportCompact : styles.mapViewportFull]}>
+        <Image
+          source={roadImageSource}
+          resizeMode="stretch"
+          style={[styles.mapImage, WEB_PIXEL_STYLE]}
+        />
+
+        {STAGE_HOTSPOTS.map((spot, stageIdx) => {
+          const isJustLit = justLitIndex === stageIdx;
           const isSelected = selectedStage === stageIdx;
           const stageSpec = findCampaignStage(2, stageIdx);
           const enemyName = stageSpec?.enemy.nameKey ? t(stageSpec.enemy.nameKey) : '';
-          const align = stepAlignment(stageIdx);
-
-          const milestoneMarker =
-            stageIdx === CHAPTER_2_LEATHER_POUCH_STAGE_INDEX
-              ? ' ★'
-              : stageIdx === CHAPTER_2_KEY_STAGE_INDEX
-                ? ' 🔑'
-                : isBoss
-                  ? ' 🦂'
-                  : '';
-
-          // Connector line down to the previous stage (stageIdx - 1)
-          const showConnector = rowPos < ROAD_INDICES_DESC.length - 1;
-          const connectorLit = stageIdx <= clampedCleared && clampedCleared > 0 && isCleared;
-
-          const nodeBody = (
-            <Pressable
-              accessibilityRole={interactive ? 'button' : undefined}
-              disabled={!interactive}
-              onPress={() => {
-                if (isCurrent && onPressRoad && !onPressStage) {
-                  onPressRoad();
-                } else if (onPressStage) {
-                  onPressStage(stageIdx);
-                } else if (onPressRoad) {
-                  onPressRoad();
-                }
-              }}
-              style={[
-                styles.nodePill,
-                isCleared ? styles.nodeLit : styles.nodeDim,
-                isJustLit ? styles.nodeJustLit : null,
-                isCurrent ? styles.nodeCurrent : null,
-                isBoss && !isCleared ? styles.nodeBossLocked : null,
-                isSelected ? styles.nodeSelected : null,
-              ]}
-            >
-              <View style={[styles.dot, isCleared ? styles.dotLit : isCurrent ? styles.dotCurrent : styles.dotDim]}>
-                <AppText
-                  variant="caption"
-                  color={isCleared || isCurrent ? colors.ink : colors.parchmentDim}
-                >
-                  {isCleared ? '✓' : isCurrent ? '⚔️' : String(stageIdx + 1)}
-                </AppText>
-              </View>
-              <View style={styles.nodeTextCol}>
-                <AppText
-                  variant="label"
-                  color={
-                    isJustLit || isCurrent
-                      ? colors.goldBright
-                      : isCleared
-                        ? colors.ivory
-                        : isBoss
-                          ? '#FF9F8E'
-                          : colors.muted
-                  }
-                  numberOfLines={1}
-                >
-                  {t('campaign.chapterTwoRoad.stageShort', { stage: String(stageIdx + 1) })}
-                  {milestoneMarker}
-                </AppText>
-                <AppText
-                  variant="caption"
-                  color={isCleared || isCurrent ? colors.parchment : colors.faint}
-                  numberOfLines={1}
-                >
-                  {enemyName}
-                </AppText>
-              </View>
-            </Pressable>
-          );
+          const label = `${t('campaign.chapterTwoRoad.stageShort', {
+            stage: String(stageIdx + 1),
+          })}${enemyName ? ` · ${enemyName}` : ''}`;
 
           return (
-            <View key={stageIdx} style={styles.stepRow}>
-              <View style={[styles.stepAlignWrap, { alignItems: align }]}>
-                {isJustLit || isCurrent ? (
-                  <Animated.View style={pulseStyle}>{nodeBody}</Animated.View>
-                ) : (
-                  nodeBody
-                )}
-              </View>
-              {showConnector ? (
-                <View style={styles.connectorWrap}>
-                  <View style={[styles.connectorLine, connectorLit ? styles.connectorLit : null]} />
-                </View>
+            <Pressable
+              key={stageIdx}
+              accessibilityRole={interactive ? 'button' : undefined}
+              accessibilityLabel={label}
+              disabled={!interactive}
+              onPress={() => handleStagePress(stageIdx)}
+              style={[
+                styles.hotspot,
+                {
+                  left: spot.left,
+                  top: spot.top,
+                  width: spot.width,
+                  height: spot.height,
+                },
+              ]}
+            >
+              {isJustLit ? (
+                <Animated.View style={[styles.hotspotPulseRing, pulseStyle]} pointerEvents="none" />
+              ) : isSelected ? (
+                <View style={styles.hotspotSelectedRing} pointerEvents="none" />
               ) : null}
-            </View>
+            </Pressable>
           );
         })}
       </View>
 
-      {onPressRoad && currentPlayableIndex !== null ? (
+      {interactive && onPressRoad && currentPlayableIndex !== null ? (
         <Pressable
           accessibilityRole="button"
           onPress={onPressRoad}
@@ -253,7 +210,6 @@ export function ChapterTwoRoadPath({
 
 const styles = StyleSheet.create({
   frame: {
-    position: 'relative',
     borderRadius: radius.sm,
     borderWidth: 2,
     borderColor: colors.goldDeep,
@@ -262,30 +218,11 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     gap: spacing.xs,
   },
-  backdrop: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    width: '100%',
-    height: '100%',
-    opacity: 0.28,
-  },
-  vignette: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: 'rgba(13, 10, 7, 0.72)',
-  },
   headerStrip: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.xs,
-    zIndex: 2,
   },
   notchBadge: {
     paddingHorizontal: spacing.xs,
@@ -298,7 +235,6 @@ const styles = StyleSheet.create({
   notchStrip: {
     flexDirection: 'row',
     gap: 4,
-    zIndex: 2,
     marginBottom: 2,
   },
   notchSegment: {
@@ -321,90 +257,49 @@ const styles = StyleSheet.create({
     backgroundColor: '#5B4521',
     borderColor: colors.gold,
   },
-  trailStack: {
-    gap: 0,
-    zIndex: 2,
-  },
-  stepRow: {
-    alignItems: 'stretch',
-  },
-  stepAlignWrap: {
+  mapViewport: {
+    position: 'relative',
     width: '100%',
-  },
-  nodePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    minWidth: 162,
-    maxWidth: 230,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
+    aspectRatio: CH2_ROAD_ASPECT_RATIO,
+    alignSelf: 'center',
     borderRadius: radius.xs,
+    overflow: 'hidden',
+    backgroundColor: '#0A0907',
     borderWidth: 1,
+    borderColor: '#2D2419',
   },
-  nodeDim: {
-    backgroundColor: 'rgba(24, 20, 16, 0.9)',
-    borderColor: colors.lineStrong,
+  mapViewportFull: {
+    maxWidth: 268,
   },
-  nodeLit: {
-    backgroundColor: 'rgba(48, 36, 16, 0.94)',
-    borderColor: colors.gold,
+  mapViewportCompact: {
+    maxWidth: 224,
   },
-  nodeJustLit: {
-    backgroundColor: 'rgba(72, 52, 18, 0.98)',
-    borderColor: '#FFF0A8',
-    borderWidth: 2,
+  mapImage: {
+    width: '100%',
+    height: '100%',
   },
-  nodeCurrent: {
-    backgroundColor: 'rgba(58, 42, 16, 0.96)',
-    borderColor: colors.goldBright,
-    borderWidth: 2,
-  },
-  nodeBossLocked: {
-    backgroundColor: 'rgba(44, 18, 16, 0.9)',
-    borderColor: colors.danger,
-  },
-  nodeSelected: {
-    borderColor: '#FFF3C4',
-    borderWidth: 2,
-  },
-  dot: {
-    width: 24,
-    height: 24,
-    borderRadius: 999,
+  hotspot: {
+    position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dotDim: {
-    backgroundColor: '#2B241D',
-    borderWidth: 1,
-    borderColor: colors.lineStrong,
+  hotspotSelectedRing: {
+    width: '92%',
+    height: '86%',
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: '#FFF3C4',
+    backgroundColor: 'rgba(244, 200, 96, 0.14)',
   },
-  dotLit: {
-    backgroundColor: colors.goldBright,
-  },
-  dotCurrent: {
-    backgroundColor: colors.gold,
-  },
-  nodeTextCol: {
-    flex: 1,
-    minWidth: 0,
-  },
-  connectorWrap: {
-    alignItems: 'center',
-    height: 10,
-  },
-  connectorLine: {
-    width: 2,
-    height: '100%',
-    backgroundColor: '#3A3024',
-  },
-  connectorLit: {
-    backgroundColor: colors.goldBright,
-    width: 3,
+  hotspotPulseRing: {
+    width: '96%',
+    height: '90%',
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: '#FFF0A8',
+    backgroundColor: 'rgba(255, 224, 130, 0.18)',
   },
   roadLaunchStrip: {
-    zIndex: 2,
     marginTop: spacing.xs,
     backgroundColor: colors.goldBright,
     borderRadius: radius.xs,

@@ -7,6 +7,21 @@ export const CH2_MAP_ASSETS = {
   overview: require('../../../../assets/chapter_2/map/Chapter map 10 battles.png') as ImageSourcePropType,
 } as const;
 
+export const CH2_ROAD_ASPECT_RATIO = 367 / 1024;
+
+export const CH2_ROAD_STAGE_ASSETS: readonly ImageSourcePropType[] = [
+  require('../../../../assets/chapter_2/map/road/stage_01.jpg') as ImageSourcePropType,
+  require('../../../../assets/chapter_2/map/road/stage_02.jpg') as ImageSourcePropType,
+  require('../../../../assets/chapter_2/map/road/stage_03.jpg') as ImageSourcePropType,
+  require('../../../../assets/chapter_2/map/road/stage_04.jpg') as ImageSourcePropType,
+  require('../../../../assets/chapter_2/map/road/stage_05.jpg') as ImageSourcePropType,
+  require('../../../../assets/chapter_2/map/road/stage_06.jpg') as ImageSourcePropType,
+  require('../../../../assets/chapter_2/map/road/stage_07.jpg') as ImageSourcePropType,
+  require('../../../../assets/chapter_2/map/road/stage_08.jpg') as ImageSourcePropType,
+  require('../../../../assets/chapter_2/map/road/stage_09.jpg') as ImageSourcePropType,
+  require('../../../../assets/chapter_2/map/road/stage_10.jpg') as ImageSourcePropType,
+];
+
 export const CH2_UI_ASSETS = {
   healthBar: require('../../../../assets/chapter_2/characters/scorpion_boss_sprites/ui/health_bar/health_bar_01.png') as ImageSourcePropType,
   leatherPouch: require('../../../../assets/chapter_2/characters/mini_boss/item_drop/item_drop_01.png') as ImageSourcePropType,

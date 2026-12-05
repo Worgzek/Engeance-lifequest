@@ -481,6 +481,7 @@ export function BattleSummaryPanel({
           <ChapterTwoRoadPath
             clearedCount={stageNumber}
             justLitIndex={stageNumber - 1}
+            compact
             interactive={
               (isDemo && hasNextDemoStage) ||
               (!isDemo &&
