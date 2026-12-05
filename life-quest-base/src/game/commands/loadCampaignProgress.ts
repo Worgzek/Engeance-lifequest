@@ -1,8 +1,9 @@
 import {
   getCampaignProgress,
-  saveCampaignProgress,
+  initializeCampaignProgress,
 } from '@/data/repositories/campaignRepository';
 import { getPlayer } from '@/data/repositories/playerRepository';
+import { normalizeCampaignProgress } from '@/domain/catalog/campaign';
 import { DomainError } from '@/domain/errors';
 import { defaultCampaignProgress } from '@/domain/services/combatService';
 import type { CampaignProgress } from '@/domain/types';
@@ -22,19 +23,19 @@ export async function loadCampaignProgress(): Promise<CampaignProgress> {
   requireActiveAccount();
   let progress = await getCampaignProgress(player.id);
   requireActiveAccount();
+  if (!progress) {
+    progress = await initializeCampaignProgress(defaultCampaignProgress(player.id, nowIso()));
+    requireActiveAccount();
+  }
+  progress = normalizeCampaignProgress(progress);
   const latest = useCampaignStore.getState();
   const current = latest.progress;
   if (current?.playerId === player.id) {
     // Let an in-flight settlement publish its cursor with the result.
     if (latest.summary?.settlement === 'pending') return current;
-    const readIsAtOrBehind = !progress || current.chapterIndex > progress.chapterIndex ||
+    const readIsAtOrBehind = current.chapterIndex > progress.chapterIndex ||
       (current.chapterIndex === progress.chapterIndex && current.stagesCleared >= progress.stagesCleared);
     if (current !== initialProgress && readIsAtOrBehind) return current;
-  }
-  if (!progress) {
-    progress = defaultCampaignProgress(player.id, nowIso());
-    await saveCampaignProgress(progress);
-    requireActiveAccount();
   }
   useCampaignStore.getState().setProgress(progress);
   return progress;

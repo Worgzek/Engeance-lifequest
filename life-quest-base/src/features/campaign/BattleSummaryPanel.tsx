@@ -5,6 +5,7 @@ import { Button, Panel, ProgressBar } from '@/components/ui';
 import { AppText } from '@/components/ui/AppText';
 import {
   campaignStageCount,
+  findCampaignBossStage,
   findCampaignStage,
   getCampaignStageStoryItems,
 } from '@/domain/catalog/campaign';
@@ -97,11 +98,13 @@ export function BattleSummaryPanel({
   const isChapterThree = battle.chapterIndex === 3;
   const chapterStageCount = campaignStageCount(battle.chapterIndex) || CHAPTER_1_STAGE_COUNT;
   const isChapterFinalStage = battle.stageIndex === chapterStageCount - 1;
-  const unlockedFragment = !isDemo && hasBoss && outcome === 'victory' && summary?.settlement === 'confirmed' &&
-    summary.outcome === 'victory' && summary.stageId === battle.stageId && summary.playerId === battle.playerId
+  const confirmedVictory = !isDemo && outcome === 'victory' && summary?.settlement === 'confirmed' &&
+    summary.outcome === 'victory' && summary.stageId === battle.stageId && summary.playerId === battle.playerId;
+  const unlockedFragment = confirmedVictory && hasBoss
     ? CAMPAIGN_STORY_FRAGMENTS.find(({ chapterIndex }) => chapterIndex === battle.chapterIndex)
     : undefined;
   const nextStageIdx = battle.stageIndex + 1;
+  const bossStage = findCampaignBossStage(battle.chapterIndex);
   const stage = findCampaignStage(battle.chapterIndex, battle.stageIndex);
   const ch2MapSource =
     stage?.mapKey === 'ancient_temple' || battle.stageIndex >= 9
@@ -473,7 +476,7 @@ export function BattleSummaryPanel({
       </View>
 
       {/* Chapter 2 Road Lights Up +1 Notch on Every Stage Victory */}
-      {isChapterTwo ? (
+      {isChapterTwo && (isDemo || confirmedVictory) ? (
         <View style={styles.roadProgressCard}>
           <AppText variant="label" color={colors.goldBright}>
             {t('campaign.chapterTwoRoad.roadLitSummaryTitle', {
@@ -693,13 +696,15 @@ export function BattleSummaryPanel({
 
       {/* Post-Victory Actions */}
       <View style={styles.actionsStack}>
-        {isDemo && stageStoryDrop ? (
+        {isDemo && stageStoryDrop && bossStage ? (
           <Button
             tone={demoDropPending ? 'primary' : 'secondary'}
             label={
               demoItemAlreadyOwned
-                ? t(isChapterThree ? 'campaign.chapterThree.charm.collected' : 'campaign.boss.combat.ownedRelicBtn',
-                  { name: stageStoryDrop.name })
+                ? t('campaign.boss.combat.ownedRelicBtn', {
+                    name: stageStoryDrop.name,
+                    stage: String(bossStage.stageIndex + 1),
+                  })
                 : t('campaign.boss.combat.pickupRelicBtn', {
                     icon: stageStoryDrop.icon === 'scroll' ? '📜' : '🎒',
                     name: stageStoryDrop.name,

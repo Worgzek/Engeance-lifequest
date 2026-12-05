@@ -462,7 +462,7 @@ export type CampaignBattleSummary = {
 
 export const CAMPAIGN_ACTION_REJECTIONS = [
   'battle_over', 'battle_busy', 'battle_stale', 'campaign_stage_mismatch', 'campaign_missing',
-  'campaign_unavailable', 'campaign_action_invalid', 'skill_equip_invalid', 'not_enough_mp', 'story_item_invalid',
+  'campaign_unavailable', 'campaign_progress_invalid', 'campaign_action_invalid', 'skill_equip_invalid', 'not_enough_mp', 'story_item_invalid',
   'story_item_not_owned', 'story_item_already_used', 'shield_inactive', 'enrage_inactive', 'poison_inactive',
 ] as const;
 

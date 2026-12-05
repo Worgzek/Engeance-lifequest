@@ -7,6 +7,7 @@ import {
   CHAPTER_TWO_ENEMY_TUNING,
 } from '@/domain/rules';
 import { campaignBossConfigSchema, campaignSwampBossConfigSchema, campaignTempleBossConfigSchema } from '@/domain/schemas';
+import { DomainError } from '@/domain/errors';
 import type {
   CampaignChapter, CampaignProgress, CampaignShieldBossConfig, CampaignStage, CampaignSwampBossConfig,
   CampaignTempleBossConfig,
@@ -180,9 +181,25 @@ export function getCampaignStageStoryItems({ chapterIndex, stageIndex }: Campaig
   return items.filter((item) => item.sourceStageIndex === stageIndex);
 }
 
+function campaignCursorChapter(progress: CampaignProgress): CampaignChapter | null {
+  const chapter = findCampaignChapter(progress.chapterIndex);
+  return chapter && Number.isInteger(progress.stagesCleared) &&
+    progress.stagesCleared >= 0 && progress.stagesCleared <= chapter.stageCount ? chapter : null;
+}
+
+export function normalizeCampaignProgress(progress: CampaignProgress): CampaignProgress {
+  const chapter = campaignCursorChapter(progress);
+  if (!chapter) throw new DomainError('campaign_progress_invalid');
+  // Older cursors can still point just past the chapter's last stage.
+  if (progress.stagesCleared === chapter.stageCount && findCampaignChapter(chapter.index + 1)) {
+    return { ...progress, chapterIndex: chapter.index + 1, stagesCleared: 0 };
+  }
+  return progress;
+}
+
 export function hasClearedCampaignStage(progress: CampaignProgress, chapterIndex: number, stageIndex: number): boolean {
-  return progress.chapterIndex > chapterIndex ||
-    (progress.chapterIndex === chapterIndex && progress.stagesCleared > stageIndex);
+  return campaignCursorChapter(progress) !== null && (progress.chapterIndex > chapterIndex ||
+    (progress.chapterIndex === chapterIndex && progress.stagesCleared > stageIndex));
 }
 
 export function campaignStageCount(chapterIndex: number): number {

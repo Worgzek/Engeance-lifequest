@@ -145,6 +145,8 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
 
   // Unified visual overlay state driven by CampaignBattleState.events (for both real & demo modes)
   const [localTransitioning, setLocalTransitioning] = useState(false);
+  const [holdPhaseOne, setHoldPhaseOne] = useState(false);
+  const [heldPlayerHp, setHeldPlayerHp] = useState<number | null>(null);
   const [localHeroAnim, setLocalHeroAnim] = useState<KnightAnimationKey>('idle');
   const [localAnim, setLocalAnim] = useState<BossAnimationKey>('phase1Idle');
   const [localCultistAnim, setLocalCultistAnim] = useState<CultistAnimationKey>('idle');
@@ -197,6 +199,8 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       setDeferResultOverlay(false);
       setShowBossGate(hasBoss && chapterIndex === 1 && initialEventsCount <= 1);
       setLocalTransitioning(false);
+      setHoldPhaseOne(false);
+      setHeldPlayerHp(null);
       setLocalHeroAnim('idle');
       setLocalAnim(isBossEnraged ? 'phase2Idle' : 'phase1Idle');
       setLocalCultistAnim('idle');
@@ -222,15 +226,22 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     (stageIndex: number, overrideOwnedIds?: readonly string[], overrideChapter?: number) => {
       const targetChapter = overrideChapter ?? demoChapterIndex;
       const ownedIds = overrideOwnedIds ?? demoOwnedRef.current;
-      const nextDemo = createDemoBattleState({
-        chapterIndex: targetChapter,
-        stageIndex,
-        ownedItemIds: ownedIds,
-        character,
-        inventory,
-        items,
-        skills,
-      });
+      let nextDemo: CampaignBattleState;
+      try {
+        nextDemo = createDemoBattleState({
+          chapterIndex: targetChapter,
+          stageIndex,
+          ownedItemIds: ownedIds,
+          character,
+          inventory,
+          items,
+          skills,
+        });
+      } catch (error) {
+        if (!(error instanceof DomainError) || error.message !== 'boss_items_required') throw error;
+        setError(t(targetChapter === 2 ? 'campaign.errors.goldenKeyRequired' : 'campaign.boss.prep.missingBlockedWarn'));
+        return;
+      }
       setPickedDemoStageItem(false);
       setError(null);
       setDemoChapterIndex(targetChapter);
@@ -246,7 +257,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
         targetChapter,
       );
     },
-    [character, demoChapterIndex, inventory, items, resetOverlay, skills],
+    [character, demoChapterIndex, inventory, items, resetOverlay, skills, t],
   );
 
   useEffect(() => {
@@ -319,7 +330,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
         <DestinationHeader
           eyebrow={t('campaign.eyebrow')}
           title={t('campaign.battleTitle')}
-          subtitle={t('campaign.errors.noBattle')}
+          subtitle={error ?? t('campaign.errors.noBattle')}
         />
         <View style={styles.emptyActions}>
           <Button
@@ -376,7 +387,8 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
 
   // On Boss stage, storyItems come directly from `boss.items`.
   // On pre-boss stages, display the chapter counter items (excluding unlock-entry keys) with ownership status.
-  const chapterBossStoryItems = findCampaignBossStage(currentChapter)?.boss?.storyItems ?? [];
+  const chapterBossStage = findCampaignBossStage(currentChapter);
+  const chapterBossStoryItems = chapterBossStage?.boss?.storyItems ?? [];
   const storyItems: readonly SpecialCounterItem[] = bossState
     ? mapStoryItemsForUi(bossState.items, availableItemIds, t)
     : chapterBossStoryItems
@@ -392,7 +404,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
                   stagesCleared: activeBattle.stageIndex,
                   updatedAt: '',
                 },
-                findCampaignBossStage(currentChapter) ?? undefined,
+                chapterBossStage ?? undefined,
               ).items.some((entry) => entry.id === item.id && entry.owned);
           return {
             id: item.id,
@@ -407,7 +419,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
           };
         });
 
-  const phase: BossPhase = localTransitioning ? 'transition_p2' : (bossState?.phase ?? 1);
+  const phase: BossPhase = localTransitioning ? 'transition_p2' : holdPhaseOne ? 1 : (bossState?.phase ?? 1);
   const enemyDisplayName = hasBoss && isChapterOne
     ? t('campaign.boss.name')
     : t(activeBattle.enemy.nameKey, { defaultValue: activeBattle.enemy.nameKey });
@@ -422,7 +434,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     bossName: enemyDisplayName,
     bossHp: activeBattle.enemy.hp,
     bossMaxHp: activeBattle.enemy.maxHp,
-    playerHp: activeBattle.player.hp,
+    playerHp: heldPlayerHp ?? activeBattle.player.hp,
     playerMaxHp: activeBattle.player.maxHp,
     playerMp: activeBattle.player.mp,
     playerMaxMp: activeBattle.player.maxMp,
@@ -474,6 +486,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     const enrageSuppressed = newEvents.find((ev) => ev.type === 'enrage-suppressed');
     const poisonApplied = newEvents.find((ev) => ev.type === 'poison-applied');
     const poisonCleansed = newEvents.find((ev) => ev.type === 'poison-cleansed');
+    const poisonTick = newEvents.find((ev) => ev.type === 'poison-tick');
     const quicksandApplied = newEvents.find((ev) => ev.type === 'quicksand-applied');
     const quicksandConsumed = newEvents.find((ev) => ev.type === 'quicksand-consumed');
     const slimeConsumed = newEvents.find((ev) => ev.type === 'slime-consumed');
@@ -483,6 +496,8 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       setDyingCultistIndices([]);
       setVisualCultistAlive(null);
       setDeferResultOverlay(false);
+      setHeldPlayerHp(null);
+      setHoldPhaseOne(false);
       setLocalHeroAnim('idle');
       setBusy(false);
       return;
@@ -550,9 +565,9 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
         } else if (phaseChanged) {
           setLocalTransitioning(true);
           setLocalAnim('transition');
-          setLocalFloating(t(nextBattle.chapterIndex === 3
-            ? 'campaign.chapterThree.phaseTwo'
-            : 'campaign.boss.combat.floatPhase2'));
+          setLocalFloating(slimeConsumed && playerHit
+            ? t('campaign.chapterThree.slimeHit', { damage: String(playerHit.damage) })
+            : t(nextBattle.chapterIndex === 3 ? 'campaign.chapterThree.phaseTwo' : 'campaign.boss.combat.floatPhase2'));
           setLocalFloatingTone('break');
           if (nextBattle.chapterIndex <= 2) {
             setLocalDialogue(
@@ -616,9 +631,17 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       setLocalHeroAnim('idle');
       setLocalVfx(null);
       setLocalTransitioning(false);
+      setHoldPhaseOne(false);
       setDyingCultistIndices([]);
       setVisualCultistAlive(prevHasBoss ? null : nextAlive);
-      setDeferResultOverlay(false);
+      setDeferResultOverlay(Boolean(poisonTick && nextBattle.outcome === 'defeat'));
+      if (poisonTick) {
+        setHeldPlayerHp(prevBattle.player.hp - poisonTick.damage);
+        setLocalFloating(t('campaign.boss.combat.floatPoisonTick', { damage: String(poisonTick.damage) }));
+        setLocalFloatingTone('enemy');
+      } else if (nextBattle.outcome !== 'ongoing') {
+        setHeldPlayerHp(null);
+      }
 
       const isBossVisualEnraged =
         nextBattle.boss?.phase === 2 &&
@@ -645,6 +668,14 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
         if (nextBattle.outcome === 'defeat') {
           setLocalHeroAnim('death');
         }
+        if (poisonTick) {
+          schedule(() => {
+            setHeldPlayerHp(null);
+            setDeferResultOverlay(false);
+            setBusy(false);
+          }, 400);
+          return;
+        }
         setBusy(false);
         return;
       }
@@ -660,6 +691,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
 
         schedule(() => {
           setShakeKey((k) => k + 1);
+          setHeldPlayerHp(null);
           setLocalHeroAnim(nextBattle.outcome === 'defeat' ? 'death' : 'hurt');
           if (enemyHit.type === 'enemy-hit') {
             setLocalFloating(
@@ -701,6 +733,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
 
           schedule(() => {
             setEnemyAdvancing(false);
+            setDeferResultOverlay(false);
             setLocalHeroAnim(nextBattle.outcome === 'defeat' ? 'death' : 'idle');
             setLocalAnim(isBossVisualEnraged ? 'phase2Walk' : 'phase1Walk');
             setLocalCultistAnim(prevHasBoss ? 'idle' : 'walk');
@@ -714,7 +747,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
             }, 260);
           }, 340);
         }, 260);
-      }, phaseChanged ? 280 : 140);
+      }, phaseChanged || poisonTick ? 280 : 140);
     }, settleMs);
   };
 
@@ -724,6 +757,9 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     }
     setBusy(true);
     setError(null);
+    setDeferResultOverlay(true);
+    setHoldPhaseOne(swampBossState?.phase === 1);
+    if (poisonTurns > 0) setHeldPlayerHp(activeBattle.player.hp);
 
     const isRun = request.type === 'run';
     const isUseItem = request.type === 'use-item';
@@ -734,7 +770,6 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       if (!hasBoss) {
         setVisualCultistAlive(cultistAlive);
       }
-      setDeferResultOverlay(true);
       setPlayerStrikeHoldMs(holdMs);
       setPlayerLungeKey((k) => k + 1);
       setLocalHeroAnim('walk');
@@ -750,6 +785,8 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
         clearTimers();
         setVisualCultistAlive(null);
         setDeferResultOverlay(false);
+        setHeldPlayerHp(null);
+        setHoldPhaseOne(false);
         setLocalHeroAnim('idle');
         setBusy(false);
         return;
@@ -771,6 +808,8 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
         clearTimers();
         setVisualCultistAlive(null);
         setDeferResultOverlay(false);
+        setHeldPlayerHp(null);
+        setHoldPhaseOne(false);
         setLocalHeroAnim('idle');
         setBusy(false);
         const reason = err instanceof DomainError ? err.message : 'campaign_unavailable';
@@ -785,6 +824,8 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       clearTimers();
       setVisualCultistAlive(null);
       setDeferResultOverlay(false);
+      setHeldPlayerHp(null);
+      setHoldPhaseOne(false);
       setLocalHeroAnim('idle');
       setBusy(false);
       setError(mapRejectionMessage(result.reason, t));
@@ -1163,8 +1204,8 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
                     ? t('campaign.boss.combat.badgeMissing', {
                         stage: String(item.sourceStageIndex + 1),
                       })
-                    : !viewState.hasBoss
-                      ? t(currentChapter === 3 ? 'campaign.chapterThree.charm.bossOnly' : 'campaign.boss.combat.badgeBossOnly')
+                    : !viewState.hasBoss && chapterBossStage
+                      ? t('campaign.boss.combat.badgeBossOnly', { stage: String(chapterBossStage.stageIndex + 1) })
                       : item.available
                         ? t('campaign.boss.combat.badgeReady')
                         : t('campaign.boss.combat.badgeWaitPhase');

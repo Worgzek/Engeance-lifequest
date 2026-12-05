@@ -37,6 +37,13 @@ const isoTimestamp = z
   .iso.datetime({ offset: true })
   .transform((value) => new Date(value).toISOString());
 
+export const campaignProgressSchema = z.object({
+  playerId: z.string().min(1),
+  chapterIndex: z.number().int().positive(),
+  stagesCleared: z.number().int().nonnegative(),
+  updatedAt: isoTimestamp,
+});
+
 export const campaignBossConfigSchema = z.object({
   enrageHpPercent: z.number().int().min(1).max(99),
   enrageAttackBonus: z.number().int().positive(),

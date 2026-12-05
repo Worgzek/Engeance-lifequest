@@ -42,8 +42,9 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(fontAssets);
   const authReady = useAuthStore((state) => state.ready);
   const session = useAuthStore((state) => state.session);
-  const [booted, setBooted] = useState(false);
-  const [bootError, setBootError] = useState<string | null>(null);
+  const accountId = session?.user.id;
+  const [bootedAccount, setBootedAccount] = useState<string | null>(null);
+  const [failedAccount, setFailedAccount] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -57,9 +58,9 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
-    if (!authReady || !session) {
-      setBooted(false);
-      setBootError(null);
+    if (!authReady || !accountId) {
+      setBootedAccount(null);
+      setFailedAccount(null);
       return;
     }
 
@@ -68,25 +69,25 @@ export default function RootLayout() {
     bootstrapGame()
       .then(() => {
         if (active) {
-          setBooted(true);
+          setBootedAccount(accountId);
         }
       })
       .catch(() => {
         if (!active) {
           return;
         }
-        setBootError('save');
+        setFailedAccount(accountId);
       });
 
     return () => {
       active = false;
     };
-  }, [authReady, session, attempt]);
+  }, [authReady, accountId, attempt]);
 
   const fontMessage = fontError ? t('notifications.fontsFailed') : null;
-  const errorMessage = fontMessage ?? (bootError ? t('notifications.saveFailed') : null);
+  const errorMessage = fontMessage ?? (failedAccount === accountId ? t('notifications.saveFailed') : null);
   const waitingAuth = fontsLoaded && authReady && !session;
-  const ready = fontsLoaded && authReady && Boolean(session) && booted && !errorMessage;
+  const ready = fontsLoaded && authReady && Boolean(session) && bootedAccount === accountId && !errorMessage;
 
   useEffect(() => {
     if (ready || errorMessage || waitingAuth) {
@@ -106,8 +107,8 @@ export default function RootLayout() {
             fontMessage
               ? undefined
               : () => {
-                  setBootError(null);
-                  setBooted(false);
+                  setFailedAccount(null);
+                  setBootedAccount(null);
                   setAttempt((value) => value + 1);
                 }
           }
@@ -121,8 +122,8 @@ export default function RootLayout() {
                     .then(() => {
                       resetBootstrap();
                       useSessionStore.getState().setNeedsOnboarding(true);
-                      setBootError(null);
-                      setBooted(false);
+                      setFailedAccount(null);
+                      setBootedAccount(null);
                     });
                 }
               : undefined
@@ -143,7 +144,7 @@ export default function RootLayout() {
           <StatusBar style="light" />
           <AuthScreen
             onAuthenticated={() => {
-              setBooted(false);
+              setBootedAccount(null);
               setAttempt((value) => value + 1);
             }}
           />

@@ -1,10 +1,11 @@
 import {
   getCampaignProgress,
-  saveCampaignProgress,
+  initializeCampaignProgress,
 } from '@/data/repositories/campaignRepository';
 import { getCharacterByPlayerId } from '@/data/repositories/characterRepository';
 import { getInventory, listItems } from '@/data/repositories/inventoryRepository';
 import { getPlayer } from '@/data/repositories/playerRepository';
+import { normalizeCampaignProgress } from '@/domain/catalog/campaign';
 import { DomainError } from '@/domain/errors';
 import {
   defaultCampaignProgress,
@@ -35,7 +36,10 @@ export async function startCampaignBattle(): Promise<CampaignBattleState> {
     const items = await listItems();
     const storedProgress = await getCampaignProgress(player.id);
     requireActiveAccount();
-    const progress = storedProgress ?? defaultCampaignProgress(player.id, nowIso());
+    const progress = normalizeCampaignProgress(
+      storedProgress ?? await initializeCampaignProgress(defaultCampaignProgress(player.id, nowIso())),
+    );
+    requireActiveAccount();
     const previousSummary = useCampaignStore.getState().summary;
     if (
       previousSummary?.settlement === 'unconfirmed' &&
@@ -47,10 +51,6 @@ export async function startCampaignBattle(): Promise<CampaignBattleState> {
     const skills = useSkillStore.getState().skills;
     const bonus = adventureBonus(skills);
     const battle = startBattle(progress, character, inventory, items, bonus, skills);
-    if (!storedProgress) {
-      await saveCampaignProgress(progress);
-      requireActiveAccount();
-    }
     store.publishBattle(battle, null, progress);
     return battle;
   } finally {

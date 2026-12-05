@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { state } from './fixtures/campaign-repositories.mjs';
 
@@ -6,14 +7,16 @@ const fixture = new URL('./fixtures/campaign-repositories.mjs', import.meta.url)
 const src = new URL('../src/', import.meta.url);
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === '@/stores/authStore' || specifier.startsWith('@/data/repositories/')) {
+    if (specifier === '@/stores/authStore' || specifier.startsWith('@/data/repositories/') || specifier === '@/i18n') {
       return { shortCircuit: true, url: fixture.href };
     }
     if (specifier.startsWith('@/data/supabase/')) {
       throw new Error('The campaign command checks must use stubbed repositories.');
     }
     if (specifier.startsWith('@/')) {
-      return nextResolve(new URL(specifier.slice(2) + '.ts', src).href, context);
+      const path = specifier.slice(2);
+      const file = new URL(path + '.ts', src);
+      return nextResolve((existsSync(file) ? file : new URL(path + '/index.ts', src)).href, context);
     }
     return nextResolve(specifier, context);
   },
@@ -472,6 +475,61 @@ for (const [classId, skill] of Object.entries(starterSkills)) {
 }
 console.log('Chapter 2 tuning passed for all four classes with a Worn Blade and Travel Cloak at three fixed rolls.');
 
+const missingCursor = Promise.withResolvers();
+const releaseInitialization = Promise.withResolvers();
+await reset(0);
+store.setProgress(null);
+state.progress = null;
+state.beforeProgressSave = () => {
+  delete state.beforeProgressSave;
+  missingCursor.resolve();
+  return releaseInitialization.promise;
+};
+const delayedInitialization = loadCampaignProgress();
+await missingCursor.promise;
+makeKillable(await startCampaignBattle());
+assert.equal((await submitCampaignAction({ type: 'attack' })).summary.settlement, 'confirmed');
+releaseInitialization.resolve();
+assert.equal((await delayedInitialization).stagesCleared, 1, 'A delayed initializer must keep the confirmed stage.');
+assert.equal(state.progress.stagesCleared, 1);
+assert.equal(useCampaignStore.getState().progress.stagesCleared, 1);
+
+for (const [chapterIndex, stagesCleared] of [[1, 5], [2, 10], [3, 15], [4, 15]]) {
+  state.progress = { ...initialProgress, chapterIndex, stagesCleared };
+  const legacy = await loadCampaignProgress();
+  assert.deepEqual([legacy.chapterIndex, legacy.stagesCleared], [chapterIndex + 1, 0]);
+  const battle = await startCampaignBattle();
+  assert.equal(battle.stageId, `campaign-ch${chapterIndex + 1}-st1`);
+  makeKillable(battle);
+  assert.equal((await submitCampaignAction({ type: 'attack' })).summary.settlement, 'confirmed');
+}
+state.progress = { ...initialProgress, chapterIndex: 5, stagesCleared: 15 };
+assert.equal((await loadCampaignProgress()).stagesCleared, 15);
+await assert.rejects(startCampaignBattle(), { message: 'campaign_complete' });
+for (const [chapterIndex, stagesCleared] of [[1, 6], [3, -1], [3, Infinity], [3, NaN], [6, 0], [1.5, 0]]) {
+  state.progress = { ...initialProgress, chapterIndex, stagesCleared };
+  state.calls = [];
+  await assert.rejects(loadCampaignProgress(), { message: 'campaign_progress_invalid' });
+  await assert.rejects(startCampaignBattle(), { message: 'campaign_progress_invalid' });
+  assert.deepEqual(state.calls, []);
+  assert.deepEqual(getCampaignStoryProgress(state.progress).fragments, []);
+}
+const invalidLoadoutBattle = await reset(0);
+for (const invalidSkill of ['removed_skill', 'warrior_core']) {
+  useSkillStore.getState().setEquippedActiveIds([invalidSkill]);
+  assert.deepEqual(await submitCampaignAction({ type: 'skill', skillId: invalidSkill }),
+    { accepted: false, reason: 'skill_equip_invalid' });
+  assert.strictEqual(useCampaignStore.getState().battle, invalidLoadoutBattle);
+  assert.throws(() => resolveCampaignAction(invalidLoadoutBattle, 'skill', invalidSkill, 1, 0.5),
+    { message: 'skill_equip_invalid' });
+}
+assert.deepEqual(state.calls, []);
+for (const rank of [0, -1, 6, 1.5, Infinity, NaN]) {
+  assert.throws(() => resolveCampaignAction(invalidLoadoutBattle, 'skill', 'power_strike', rank, 0.5),
+    { message: 'skill_equip_invalid' });
+}
+console.log('Campaign cursor and action boundaries passed: non-overwriting initialization, legacy and invalid saves, invalid equipped skills.');
+
 const swampBossStage = findCampaignBossStage(3);
 const charm = SWAMP_CHARM_ID;
 const useCharm = { type: 'use-item', itemId: charm };
@@ -731,6 +789,64 @@ delete state.beforeProgressSave;
 assert.equal(status(), null);
 assertStory(useCampaignStore.getState().progress, [], 'unfinished.png');
 console.log('Chapter 3 saves passed: pending/unconfirmed settlement, reload, inherited unlocks, practice, account switching and action locks.');
+
+makeKillable(await reset(14, 3));
+const reachedCharacterWrite = Promise.withResolvers();
+const releaseCharacterWrite = Promise.withResolvers();
+state.beforeCharacterSave = () => {
+  reachedCharacterWrite.resolve();
+  return releaseCharacterWrite.promise;
+};
+const logoutSettlement = submitCampaignAction({ type: 'attack' });
+await reachedCharacterWrite.promise;
+state.activeUserId = undefined;
+releaseCharacterWrite.resolve();
+assert.deepEqual(await logoutSettlement, { accepted: false, reason: 'battle_stale' });
+delete state.beforeCharacterSave;
+assert.deepEqual(state.calls, ['player', 'character'], 'Logout must stop further writes in the old settlement.');
+assert.equal(state.progress.chapterIndex, 3);
+assert.equal(useCampaignStore.getState().actionInFlight, false);
+
+const { bootstrapGame, resetBootstrap } = await fromApp('src/game/bootstrap.ts');
+await reset(14, 3);
+const oldBootRead = Promise.withResolvers();
+const releaseOldBoot = Promise.withResolvers();
+state.beforeCharacterRead = () => {
+  delete state.beforeCharacterRead;
+  oldBootRead.resolve();
+  return releaseOldBoot.promise;
+};
+const oldBoot = bootstrapGame();
+await oldBootRead.promise;
+switchUser();
+state.progress = otherAccountProgress;
+resetBootstrap();
+await bootstrapGame();
+assert.equal(usePlayerStore.getState().player.id, newerPlayer.id);
+releaseOldBoot.resolve();
+await oldBoot;
+assert.equal(usePlayerStore.getState().player.id, newerPlayer.id, 'An older bootstrap must not replace the active profile.');
+assert.equal(useCampaignStore.getState().progress.playerId, newerPlayer.id);
+resetBootstrap();
+
+const { assignSystemQuests } = await fromApp('src/game/commands/assignSystemQuests.ts');
+await reset(0);
+const oldQuestRead = Promise.withResolvers();
+const releaseQuestRead = Promise.withResolvers();
+state.beforeQuestRead = () => {
+  delete state.beforeQuestRead;
+  oldQuestRead.resolve();
+  return releaseQuestRead.promise;
+};
+const oldAssignment = assignSystemQuests();
+await oldQuestRead.promise;
+switchUser();
+const newAssignment = assignSystemQuests();
+releaseQuestRead.resolve();
+const [oldAssignmentResult, newAssignmentResult] = await Promise.allSettled([oldAssignment, newAssignment]);
+assert.equal(oldAssignmentResult.status, 'rejected', 'An assignment that lost its account must stop.');
+assert.equal(newAssignmentResult.status, 'fulfilled');
+console.log('Auth boundaries passed: logout stopped further settlement writes, and a superseded bootstrap or quest load did not publish.');
 
 const swampBalance = [];
 for (const [classId, skill] of Object.entries(starterSkills)) {
