@@ -13,15 +13,17 @@ interface AuthState {
   signOut: () => Promise<void>;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   ready: false,
   session: null,
   user: null,
-  setSession: (session) =>
+  setSession: (session) => {
+    if (get().user?.id !== session?.user.id) resetBootstrap();
     set({
       session,
       user: session?.user ?? null,
-    }),
+    });
+  },
   markReady: () => set({ ready: true }),
   signOut: async () => {
     await supabase.auth.signOut();

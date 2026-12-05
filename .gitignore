@@ -1,0 +1,46 @@
+
+# Local development tools
+.agents/
+.codex/
+.claude/
+.cursor/
+skills-lock.json
+
+# Internal planning documents
+/Playbook_Thuc_Chien_De_04_Team_10_VENGEANCE-v5.docx
+
+# Dependencies
+node_modules/
+
+# Accidental root-level npm artifacts
+/package.json
+/package-lock.json
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+
+# Expo and build output
+.expo/
+.expo-shared/
+dist/
+build/
+web-build/
+coverage/
+*.tsbuildinfo
+
+# Logs and caches
+*.log
+.cache/
+.turbo/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Editor settings
+.vscode/
+.idea/
+*.swp
+*.swo

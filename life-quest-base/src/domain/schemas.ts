@@ -37,6 +37,70 @@ const isoTimestamp = z
   .iso.datetime({ offset: true })
   .transform((value) => new Date(value).toISOString());
 
+export const campaignProgressSchema = z.object({
+  playerId: z.string().min(1),
+  chapterIndex: z.number().int().positive(),
+  stagesCleared: z.number().int().nonnegative(),
+  updatedAt: isoTimestamp,
+});
+
+export const campaignBossConfigSchema = z.object({
+  enrageHpPercent: z.number().int().min(1).max(99),
+  enrageAttackBonus: z.number().int().positive(),
+  shieldDamagePercent: z.number().int().min(1).max(99),
+  requiresStoryItems: z.boolean(),
+  storyItems: z.array(z.object({
+    id: z.string().min(1),
+    sourceStageIndex: z.number().int().nonnegative(),
+    effect: z.enum(['break-shield', 'suppress-enrage']),
+  })).min(2).max(3),
+}).refine(
+  ({ storyItems }) =>
+    new Set(storyItems.map(({ id }) => id)).size === storyItems.length &&
+    storyItems.some(({ effect }) => effect === 'break-shield') &&
+    storyItems.some(({ effect }) => effect === 'suppress-enrage'),
+  'Boss items need unique IDs and both counterplay effects.',
+);
+
+const campaignPoisonConfigSchema = z.object({
+  everyCounterattacks: z.number().int().positive(),
+  damagePerTurn: z.number().int().positive(),
+  durationTurns: z.number().int().positive(),
+});
+
+export const campaignTempleBossConfigSchema = z.object({
+  mechanic: z.literal('poison-quicksand'),
+  phaseChangeHpPercent: z.number().int().min(1).max(99),
+  poison: campaignPoisonConfigSchema,
+  quicksand: z.object({
+    everyCounterattacks: z.number().int().positive(),
+    skillPenaltyPercent: z.number().int().min(1).max(99),
+  }),
+  storyItems: z.array(z.object({
+    id: z.string().min(1),
+    sourceStageIndex: z.number().int().nonnegative(),
+    effect: z.enum(['cleanse-poison', 'unlock-entry']),
+  })).length(2),
+}).refine(
+  ({ storyItems: [first, second] }) => first && second && first.id !== second.id && first.effect !== second.effect,
+  'Temple items need unique IDs, one antidote and one entry key.',
+);
+
+export const campaignSwampBossConfigSchema = z.object({
+  mechanic: z.literal('slime-poison'),
+  phaseChangeHpPercent: z.number().int().min(1).max(99),
+  slime: z.object({
+    everyCounterattacks: z.number().int().positive(),
+    attackPenaltyPercent: z.number().int().min(1).max(99),
+  }),
+  poison: campaignPoisonConfigSchema,
+  storyItems: z.array(z.object({
+    id: z.string().min(1),
+    sourceStageIndex: z.number().int().nonnegative(),
+    effect: z.literal('cleanse-poison'),
+  })).length(1),
+});
+
 export const characterStatsSchema = z.object({
   strength: z.number().int().nonnegative(),
   vitality: z.number().int().nonnegative(),
