@@ -26,6 +26,11 @@ import {
   CH2_MAP_ASSETS,
   CH2_UI_ASSETS,
 } from '@/features/campaign/boss/chapter2Assets';
+import {
+  CH3_BOSS_ANIMATIONS,
+  CH3_MAP_ASSETS,
+  CH3_UI_ASSETS,
+} from '@/features/campaign/boss/chapter3Assets';
 import { CHAPTER_2_STAGE_COUNT } from '@/features/campaign/boss/chapter2Config';
 import {
   CHAPTER_1_STAGE_COUNT,
@@ -33,6 +38,7 @@ import {
   storyItemMeta,
   type DroppedLootView,
 } from '@/features/campaign/boss/bossStateAdapter';
+import { ChapterThreeRoadPath } from '@/features/campaign/ChapterThreeRoadPath';
 import { ChapterTwoRoadPath } from '@/features/campaign/ChapterTwoRoadPath';
 import {
   PAINTING_ASSETS,
@@ -110,6 +116,10 @@ export function BattleSummaryPanel({
     stage?.mapKey === 'ancient_temple' || battle.stageIndex >= 9
       ? CH2_MAP_ASSETS.temple
       : CH2_MAP_ASSETS.desert;
+  const ch3MapSource =
+    stage?.mapKey === 'swamp_boss_arena' || battle.stageIndex >= 14
+      ? CH3_MAP_ASSETS.bossArena
+      : CH3_MAP_ASSETS.swamp;
   const stageNumber = battle.stageIndex + 1;
   const settlement = !isDemo ? summary?.settlement : null;
   const isSettlementPending = settlement === 'pending';
@@ -246,7 +256,7 @@ export function BattleSummaryPanel({
         {/* Crimson Pixel-2D Defeat Diorama Header */}
         <View style={styles.defeatHeroBanner}>
           <Image
-            source={isChapterTwo ? ch2MapSource : BOSS_MAP_ASSETS.phase2}
+            source={isChapterThree ? ch3MapSource : isChapterTwo ? ch2MapSource : BOSS_MAP_ASSETS.phase2}
             resizeMode="cover"
             style={[styles.bannerBgImg, WEB_PIXEL_STYLE]}
           />
@@ -274,13 +284,17 @@ export function BattleSummaryPanel({
               {hasBoss ? (
                 <PixelSprite
                   frames={
-                    isChapterTwo
+                    isChapterThree
                       ? bossPhaseNum === 2
-                        ? CH2_BOSS_ANIMATIONS.phase2Idle
-                        : CH2_BOSS_ANIMATIONS.phase1Idle
-                      : bossPhaseNum === 2 && boss?.enrage === 'active'
-                        ? BOSS_ANIMATIONS.phase2Idle
-                        : BOSS_ANIMATIONS.phase1Idle
+                        ? CH3_BOSS_ANIMATIONS.phase2Idle
+                        : CH3_BOSS_ANIMATIONS.phase1Idle
+                      : isChapterTwo
+                        ? bossPhaseNum === 2
+                          ? CH2_BOSS_ANIMATIONS.phase2Idle
+                          : CH2_BOSS_ANIMATIONS.phase1Idle
+                        : bossPhaseNum === 2 && boss?.enrage === 'active'
+                          ? BOSS_ANIMATIONS.phase2Idle
+                          : BOSS_ANIMATIONS.phase1Idle
                   }
                   scale={0.95}
                   fps={5}
@@ -418,7 +432,7 @@ export function BattleSummaryPanel({
       {/* Golden Pixel-2D Victory Banner */}
       <View style={styles.victoryHeroBanner}>
         <Image
-          source={isChapterTwo ? ch2MapSource : BOSS_MAP_ASSETS.phase1}
+          source={isChapterThree ? ch3MapSource : isChapterTwo ? ch2MapSource : BOSS_MAP_ASSETS.phase1}
           resizeMode="cover"
           style={[styles.bannerBgImg, WEB_PIXEL_STYLE]}
         />
@@ -474,6 +488,40 @@ export function BattleSummaryPanel({
           </AppText>
         </View>
       </View>
+
+      {/* Chapter 3 Road Lights Up +1 Notch on Every Stage Victory */}
+      {isChapterThree && (isDemo || confirmedVictory) ? (
+        <View style={styles.roadProgressCard}>
+          <AppText variant="label" color={colors.goldBright}>
+            {t('campaign.chapterThreeRoad.roadLitSummaryTitle', {
+              lit: String(stageNumber),
+              total: String(chapterStageCount),
+            })}
+          </AppText>
+          <ChapterThreeRoadPath
+            clearedCount={stageNumber}
+            justLitIndex={stageNumber - 1}
+            compact
+            interactive={
+              (isDemo && hasNextDemoStage) ||
+              (!isDemo &&
+                !isSettlementPending &&
+                !isSettlementUnconfirmed &&
+                battle.stageIndex < chapterStageCount - 1)
+            }
+            onPressRoad={
+              isDemo && hasNextDemoStage
+                ? onNextDemoStage
+                : !isDemo &&
+                    !isSettlementPending &&
+                    !isSettlementUnconfirmed &&
+                    battle.stageIndex < chapterStageCount - 1
+                  ? onFightNextRealStage
+                  : undefined
+            }
+          />
+        </View>
+      ) : null}
 
       {/* Chapter 2 Road Lights Up +1 Notch on Every Stage Victory */}
       {isChapterTwo && (isDemo || confirmedVictory) ? (
@@ -599,9 +647,11 @@ export function BattleSummaryPanel({
                     <Image
                       source={
                         meta.icon === 'pouch'
-                          ? isChapterTwo
-                            ? CH2_UI_ASSETS.leatherPouch
-                            : BOSS_UI_ASSETS.lootPouch
+                          ? isChapterThree
+                            ? CH3_UI_ASSETS.swampCharm
+                            : isChapterTwo
+                              ? CH2_UI_ASSETS.leatherPouch
+                              : BOSS_UI_ASSETS.lootPouch
                           : BOSS_UI_ASSETS.counterScroll
                       }
                       resizeMode="contain"

@@ -145,6 +145,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
 
   // Unified visual overlay state driven by CampaignBattleState.events (for both real & demo modes)
   const [localTransitioning, setLocalTransitioning] = useState(false);
+  const [localComboCount, setLocalComboCount] = useState(0);
   const [holdPhaseOne, setHoldPhaseOne] = useState(false);
   const [heldPlayerHp, setHeldPlayerHp] = useState<number | null>(null);
   const [localHeroAnim, setLocalHeroAnim] = useState<KnightAnimationKey>('idle');
@@ -199,6 +200,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       setDeferResultOverlay(false);
       setShowBossGate(hasBoss && chapterIndex === 1 && initialEventsCount <= 1);
       setLocalTransitioning(false);
+      setLocalComboCount(0);
       setHoldPhaseOne(false);
       setHeldPlayerHp(null);
       setLocalHeroAnim('idle');
@@ -207,11 +209,13 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       setLocalVfx(null);
       setLocalDialogue(
         hasBoss
-          ? chapterIndex === 2
-            ? t('campaign.boss.combat.ch2IntroDialogue')
-            : chapterIndex === 1
-              ? t(isBossEnraged ? 'campaign.boss.combat.dialogueIntroEnrage' : 'campaign.boss.combat.dialogueIntroShield')
-              : null
+          ? chapterIndex === 3
+            ? t('campaign.chapterThree.bossIntro')
+            : chapterIndex === 2
+              ? t('campaign.boss.combat.ch2IntroDialogue')
+              : chapterIndex === 1
+                ? t(isBossEnraged ? 'campaign.boss.combat.dialogueIntroEnrage' : 'campaign.boss.combat.dialogueIntroShield')
+                : null
           : null,
       );
       setLocalFloating(null);
@@ -353,7 +357,8 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
   }
 
   const fallbackSkills =
-    (activeModeDemo || activeBattle.chapterIndex === 2) && equippedActiveIds.length === 0
+    (activeModeDemo || activeBattle.chapterIndex === 2 || activeBattle.chapterIndex === 3) &&
+    equippedActiveIds.length === 0
       ? ['power_strike']
       : [];
   const skillList: readonly string[] =
@@ -469,10 +474,11 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     nextBattle: CampaignBattleState,
     request: CampaignActionRequest,
     strikeHoldMs: number,
+    isComboHeavy = false,
   ) => {
     const isRun = request.type === 'run';
     const isUseItem = request.type === 'use-item';
-    const isRealHeavy = isUseItem || request.type === 'skill';
+    const isRealHeavy = isUseItem || request.type === 'skill' || isComboHeavy;
     const returnStartMs = 260 + strikeHoldMs;
     const returnDoneMs = returnStartMs + 240;
 
@@ -489,6 +495,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     const poisonTick = newEvents.find((ev) => ev.type === 'poison-tick');
     const quicksandApplied = newEvents.find((ev) => ev.type === 'quicksand-applied');
     const quicksandConsumed = newEvents.find((ev) => ev.type === 'quicksand-consumed');
+    const slimeApplied = newEvents.find((ev) => ev.type === 'slime-applied');
     const slimeConsumed = newEvents.find((ev) => ev.type === 'slime-consumed');
     const runFailed = newEvents.find((ev) => ev.type === 'run-failed');
 
@@ -528,7 +535,13 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       if (!prevHasBoss) {
         setLocalCultistAnim('idle');
         setLocalVfx(
-          isRealHeavy ? (nextBattle.chapterIndex === 2 ? 'sand_slash' : 'fireSlash') : null,
+          isRealHeavy
+            ? nextBattle.chapterIndex === 3
+              ? 'dart_hit'
+              : nextBattle.chapterIndex === 2
+                ? 'sand_slash'
+                : 'fireSlash'
+            : null,
         );
         if (playerHit && playerHit.type === 'player-hit') {
           setLocalFloating(`-${playerHit.damage} HP`);
@@ -539,15 +552,13 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
         }
       } else {
         setLocalVfx(
-          bossKilled
-            ? nextBattle.chapterIndex === 2
-              ? 'death_explosion'
-              : 'meteorImpact'
-            : isRealHeavy || shieldBroken || phaseChanged
-              ? nextBattle.chapterIndex === 2
+          isRealHeavy || shieldBroken || phaseChanged
+            ? nextBattle.chapterIndex === 3
+              ? 'dart_hit'
+              : nextBattle.chapterIndex === 2
                 ? 'sand_slash'
                 : 'fireSlash'
-              : null,
+            : null,
         );
 
         if (shieldBroken && shieldBroken.cause === 'item') {
@@ -611,13 +622,21 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     if (!isRun) {
       schedule(() => {
         setLocalHeroAnim('walk');
-        setLocalVfx(null);
-        // Play monster death animation & gradual fade-out AFTER character finishes attack animation
+        // Play monster death animation & Boss death explosion VFX AFTER character finishes full attack animation at target
         if (killedIndices.length > 0) {
           setDyingCultistIndices(killedIndices);
         }
         if (bossKilled) {
           setBossDefeatedVisual(true);
+          setLocalVfx(
+            nextBattle.chapterIndex === 3
+              ? 'toad_death'
+              : nextBattle.chapterIndex === 2
+                ? 'death_explosion'
+                : 'meteorImpact',
+          );
+        } else {
+          setLocalVfx(null);
         }
       }, returnStartMs);
     }
@@ -631,6 +650,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       setLocalHeroAnim('idle');
       setLocalVfx(null);
       setLocalTransitioning(false);
+      setLocalComboCount(0);
       setHoldPhaseOne(false);
       setDyingCultistIndices([]);
       setVisualCultistAlive(prevHasBoss ? null : nextAlive);
@@ -709,25 +729,39 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
           }
           if (!prevHasBoss) {
             setLocalCultistAnim('slash');
-            setLocalVfx(null);
+            setLocalVfx(
+              nextBattle.chapterIndex === 3
+                ? 'dart_hit'
+                : nextBattle.chapterIndex === 2
+                  ? 'sand_slash'
+                  : null,
+            );
           } else {
             const isCh1Shield =
               !nextBattle.boss?.mechanic && nextBattle.boss?.shieldActive;
+            const isCh3Poison = nextBattle.chapterIndex === 3 && poisonApplied?.vfx === 'poison_gem';
+            const isCh3Slime = nextBattle.chapterIndex === 3 && Boolean(slimeApplied);
             setLocalAnim(
-              isBossVisualEnraged
-                ? 'phase2FlameTripleSlash'
-                : isCh1Shield
+              isCh3Poison
+                ? 'phase2MeteorLeap'
+                : isCh3Slime
                   ? 'phase1ShieldSlam'
-                  : 'phase1HeavyCleave',
+                  : isBossVisualEnraged
+                    ? 'phase2FlameTripleSlash'
+                    : isCh1Shield
+                      ? 'phase1ShieldSlam'
+                      : 'phase1HeavyCleave',
             );
             setLocalVfx(
-              poisonApplied?.vfx === 'venom_droplet'
+              poisonApplied?.vfx === 'venom_droplet' || poisonApplied?.vfx === 'poison_gem'
                 ? poisonApplied.vfx
-                : quicksandApplied
-                  ? quicksandApplied.vfx
-                  : isBossVisualEnraged && nextBattle.chapterIndex === 1
-                    ? 'fireTrail'
-                    : null,
+                : slimeApplied
+                  ? slimeApplied.vfx
+                  : quicksandApplied
+                    ? quicksandApplied.vfx
+                    : isBossVisualEnraged && nextBattle.chapterIndex === 1
+                      ? 'fireTrail'
+                      : null,
             );
           }
 
@@ -763,12 +797,16 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
 
     const isRun = request.type === 'run';
     const isUseItem = request.type === 'use-item';
-    const isHeavy = isUseItem || request.type === 'skill';
-    const holdMs = isHeavy ? 540 : 380;
+    const isComboHeavy = request.type === 'attack' && localComboCount >= 2;
+    const isHeavy = isUseItem || request.type === 'skill' || isComboHeavy;
+    const holdMs = isHeavy ? 640 : 420;
 
     if (!isRun) {
       if (!hasBoss) {
         setVisualCultistAlive(cultistAlive);
+      }
+      if (request.type === 'attack') {
+        setLocalComboCount(isComboHeavy ? 0 : localComboCount + 1);
       }
       setPlayerStrikeHoldMs(holdMs);
       setPlayerLungeKey((k) => k + 1);
@@ -803,7 +841,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
           adventureBonus(skills),
         );
         setDemoBattle(nextDemo);
-        playResolvedTurnAnimation(demoBattle, nextDemo, request, holdMs);
+        playResolvedTurnAnimation(demoBattle, nextDemo, request, holdMs, isComboHeavy);
       } catch (err) {
         clearTimers();
         setVisualCultistAlive(null);
@@ -831,7 +869,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       setError(mapRejectionMessage(result.reason, t));
       return;
     }
-    playResolvedTurnAnimation(prevBattle, result.battle, request, holdMs);
+    playResolvedTurnAnimation(prevBattle, result.battle, request, holdMs, isComboHeavy);
   };
 
   const act = (action: CampaignAction, skillId?: string) => {
@@ -1099,6 +1137,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
           mapKey={currentStageSpec?.mapKey}
           poisonTurns={poisonTurns}
           quicksandPenalty={ch2BossState?.quicksand?.skillPenaltyPercent ?? 0}
+          slimePenalty={swampBossState?.slime?.attackPenaltyPercent ?? 0}
           hasBoss={viewState.hasBoss}
           cultistTotal={viewState.cultistTotal}
           cultistAlive={viewState.cultistAlive}
@@ -1107,7 +1146,8 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
           phase={viewState.phase}
           isDarkMap={
             viewState.phase === 'transition_p2' ||
-            (viewState.phase === 2 && (currentChapter === 2 || viewState.enrageState === 'active'))
+            (viewState.phase === 2 &&
+              (currentChapter === 2 || currentChapter === 3 || viewState.enrageState === 'active'))
           }
           isShielded={viewState.isShielded}
           bossAnim={viewState.bossAnim}
@@ -1159,8 +1199,12 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
             <View style={styles.primaryActionsRow}>
               <View style={styles.actionFlex}>
                 <Button
-                  tone="secondary"
-                  label={t('campaign.actions.attack')}
+                  tone={localComboCount >= 2 ? 'primary' : 'secondary'}
+                  label={
+                    localComboCount >= 2
+                      ? t('campaign.boss.combat.heavyComboBtn')
+                      : `${t('campaign.actions.attack')} (${localComboCount}/2)`
+                  }
                   onPress={() => act('attack')}
                   disabled={inputLocked}
                 />

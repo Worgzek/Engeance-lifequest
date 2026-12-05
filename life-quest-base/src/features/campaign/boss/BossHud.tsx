@@ -20,6 +20,11 @@ import {
   CH2_SCORPION_ANIMATIONS,
 } from '@/features/campaign/boss/chapter2Assets';
 import { getChapter2EnemyKind } from '@/features/campaign/boss/chapter2Config';
+import {
+  CH3_BOSS_ANIMATIONS,
+  CH3_FROGFOLK_ANIMATIONS,
+  CH3_TREE_ANIMATIONS,
+} from '@/features/campaign/boss/chapter3Assets';
 import type { BossPhase } from '@/features/campaign/boss/bossStateAdapter';
 import { colors, radius, spacing } from '@/theme';
 
@@ -180,15 +185,23 @@ export function BossHud({
         : encounterKey === 'temple_boss'
           ? 'scorpion_boss'
           : getChapter2EnemyKind(stageIndex);
-  const avatarSource = isChapterTwo
-    ? ch2AvatarKind === 'scorpion_boss'
-      ? (isEnragedPhase
+  const avatarSource = isChapterThree
+    ? encounterKey === 'frog_emperor' || hasBoss
+      ? isEnragedPhase
+        ? CH3_BOSS_ANIMATIONS.phase2Idle[0]!.source
+        : CH3_BOSS_ANIMATIONS.phase1Idle[0]!.source
+      : encounterKey === 'tree_mini_boss' || stageIndex === 4 || stageIndex === 9
+        ? CH3_TREE_ANIMATIONS.idle[0]!.source
+        : CH3_FROGFOLK_ANIMATIONS.idle[0]!.source
+    : isChapterTwo
+      ? ch2AvatarKind === 'scorpion_boss'
+        ? isEnragedPhase
           ? CH2_BOSS_ANIMATIONS.phase2Idle[0]!.source
-          : CH2_BOSS_ANIMATIONS.phase1Idle[0]!.source)
-      : ch2AvatarKind === 'scorpion' || ch2AvatarKind === 'elite_scorpion'
-        ? CH2_SCORPION_ANIMATIONS.idle[0]!.source
-        : CH2_MUMMY_ANIMATIONS.idle[0]!.source
-    : BOSS_UI_ASSETS.cultistAvatar;
+          : CH2_BOSS_ANIMATIONS.phase1Idle[0]!.source
+        : ch2AvatarKind === 'scorpion' || ch2AvatarKind === 'elite_scorpion'
+          ? CH2_SCORPION_ANIMATIONS.idle[0]!.source
+          : CH2_MUMMY_ANIMATIONS.idle[0]!.source
+      : BOSS_UI_ASSETS.cultistAvatar;
 
   const statusText = hasBoss ? getBossStatusText() : null;
   const isDangerHeader = isChapterTwo || isChapterThree
@@ -214,7 +227,7 @@ export function BossHud({
       </View>
 
       {hasBoss ? (
-        isChapterTwo ? (
+        isChapterTwo || isChapterThree ? (
           <View style={[styles.cultistHudRow, styles.ch2BossHudRow]}>
             <View style={[styles.cultistAvatarBox, styles.ch2BossAvatarBox]}>
               <Image

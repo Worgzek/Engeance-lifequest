@@ -1,6 +1,7 @@
 import type { ImageSourcePropType } from 'react-native';
 
 import { CH2_BOSS_VFX } from '@/features/campaign/boss/chapter2Assets';
+import { CH3_BOSS_VFX } from '@/features/campaign/boss/chapter3Assets';
 
 export interface SpriteFrame {
   readonly source: ImageSourcePropType;
@@ -197,6 +198,11 @@ export const BOSS_VFX_ANIMATIONS = {
   quicksand_pool: CH2_BOSS_VFX.quicksandPool,
   sand_slash: CH2_BOSS_VFX.sandSlash,
   death_explosion: CH2_BOSS_VFX.deathExplosion,
+  slime_ball: CH3_BOSS_VFX.slimeBall,
+  slime_puddle: CH3_BOSS_VFX.slimePuddle,
+  poison_gem: CH3_BOSS_VFX.poisonGem,
+  dart_hit: CH3_BOSS_VFX.dartHit,
+  toad_death: CH3_BOSS_VFX.deathExplosion,
 } as const satisfies Record<string, readonly SpriteFrame[]>;
 
 export const CULTIST_ANIMATIONS = {

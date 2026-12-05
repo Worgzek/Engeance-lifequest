@@ -118,7 +118,13 @@ export function getStageEnemyCount(chapterIndex: number, stageIndex: number): nu
   if (chapterIndex === 2) {
     return stageIndex >= CHAPTER_2_STAGE_COUNT - 1 ? 0 : getChapter2EnemyCount(stageIndex);
   }
-  if (chapterIndex === 3) return stageIndex === campaignStageCount(3) - 1 ? 0 : 1;
+  if (chapterIndex === 3) {
+    if (stageIndex >= 14) return 0;
+    if (stageIndex === 4 || stageIndex === 9) return 1; // tree_mini_boss
+    if (stageIndex <= 3) return stageIndex + 1; // 1..4 frogfolk
+    if (stageIndex <= 8) return stageIndex - 3; // 2..5 frogfolk
+    return stageIndex - 8; // 2..5 strong_frogfolk
+  }
   if (chapterIndex > 3) {
     const total = campaignStageCount(chapterIndex) || 15;
     if (stageIndex >= total - 1) return 1;

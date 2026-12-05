@@ -84,7 +84,9 @@ async function executeTurn(current: CampaignBattleState, request: CampaignAction
   const skills = useSkillStore.getState().skills;
   const equipped = useSkillStore.getState().equippedActiveIds;
   const fallbackActive =
-    current.chapterIndex === 2 && equipped.length === 0 ? ['power_strike'] : equipped;
+    (current.chapterIndex === 2 || current.chapterIndex === 3) && equipped.length === 0
+      ? ['power_strike']
+      : equipped;
   const actionType = request?.type;
   const skillId = actionType === 'skill' ? (request.skillId ?? fallbackActive[0] ?? null) : null;
   if (actionType === 'skill' && (!skillId || !fallbackActive.includes(skillId))) {

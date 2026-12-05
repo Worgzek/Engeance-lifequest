@@ -12,6 +12,7 @@ import { getCampaignStoryProgress } from '@/domain/catalog/storyFragments';
 import { DomainError } from '@/domain/errors';
 import { defaultCampaignProgress, nextPlayableStage } from '@/domain/services/combatService';
 import { BossPreparationCard } from '@/features/campaign/BossPreparationCard';
+import { ChapterThreeRoadCard } from '@/features/campaign/ChapterThreeRoadCard';
 import { ChapterTwoRoadCard } from '@/features/campaign/ChapterTwoRoadCard';
 import { StoryPaintingPanel } from '@/features/campaign/StoryPaintingPanel';
 import { loadCampaignProgress } from '@/game/commands/loadCampaignProgress';
@@ -81,7 +82,7 @@ export function CampaignScreen() {
     <View style={styles.mainStack}>
       <StoryPaintingPanel story={story} />
 
-      {chapterIndex > 2 ? (
+      {chapterIndex > 3 ? (
         <Panel style={styles.panel}>
           <SectionHeader title={t('campaign.currentRoad')} />
           <AppText variant="heading">{t(`campaign.chapters.${chapterIndex}.title`)}</AppText>
@@ -117,6 +118,28 @@ export function CampaignScreen() {
             />
           )}
         </Panel>
+      ) : null}
+
+      {chapterIndex >= 3 ? (
+        <ChapterThreeRoadCard
+          progress={effectiveProgress}
+          busy={busy}
+          onFightCurrent={() => {
+            if (chapterIndex === 3) {
+              void onFight();
+            } else {
+              router.push('/campaign/battle?replayStage=0&chapter=3');
+            }
+          }}
+          onReplayStage={(stageIdx, unlockedCap) => {
+            router.push(
+              `/campaign/battle?replayStage=${stageIdx}&unlocked=${unlockedCap}&chapter=3`,
+            );
+          }}
+          onReplayChapter={() => {
+            router.push('/campaign/battle?replayStage=0&chapter=3');
+          }}
+        />
       ) : null}
 
       {chapterIndex >= 2 ? (

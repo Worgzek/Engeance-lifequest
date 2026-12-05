@@ -34,6 +34,14 @@ import {
   CH2_UI_ASSETS,
 } from '@/features/campaign/boss/chapter2Assets';
 import { getChapter2EnemyKind } from '@/features/campaign/boss/chapter2Config';
+import {
+  CH3_BOSS_ANIMATIONS,
+  CH3_BOSS_VFX,
+  CH3_FROGFOLK_ANIMATIONS,
+  CH3_MAP_ASSETS,
+  CH3_TREE_ANIMATIONS,
+  CH3_UI_ASSETS,
+} from '@/features/campaign/boss/chapter3Assets';
 import type { BossPhase, DroppedLootView } from '@/features/campaign/boss/bossStateAdapter';
 import { PixelSprite } from '@/features/campaign/boss/PixelSprite';
 import { useLayoutMode } from '@/layout/useLayoutMode';
@@ -46,6 +54,7 @@ interface BossArenaProps {
   mapKey?: CampaignStage['mapKey'];
   poisonTurns?: number;
   quicksandPenalty?: number;
+  slimePenalty?: number;
   hasBoss: boolean;
   cultistTotal: number;
   cultistAlive: number;
@@ -159,12 +168,22 @@ function CultistUnit({
           ? 'mummy'
           : getChapter2EnemyKind(stageIndex)
       : null;
+  const ch3Kind =
+    chapterIndex === 3
+      ? encounterKey === 'tree_mini_boss' || stageIndex === 4 || stageIndex === 9
+        ? 'tree'
+        : 'frogfolk'
+      : null;
   const frames =
-    ch2Kind === 'mummy'
-      ? CH2_MUMMY_ANIMATIONS[ch2AnimKey]
-      : ch2Kind === 'scorpion' || ch2Kind === 'elite_scorpion'
-        ? CH2_SCORPION_ANIMATIONS[ch2AnimKey]
-        : CULTIST_ANIMATIONS[animKey];
+    ch3Kind === 'tree'
+      ? CH3_TREE_ANIMATIONS[ch2AnimKey]
+      : ch3Kind === 'frogfolk'
+        ? CH3_FROGFOLK_ANIMATIONS[ch2AnimKey]
+        : ch2Kind === 'mummy'
+          ? CH2_MUMMY_ANIMATIONS[ch2AnimKey]
+          : ch2Kind === 'scorpion' || ch2Kind === 'elite_scorpion'
+            ? CH2_SCORPION_ANIMATIONS[ch2AnimKey]
+            : CULTIST_ANIMATIONS[animKey];
   const staggerBottom = idx % 2 === 1 ? 14 : 0;
   const freezeIdle = animKey === 'idle' && (isHeroActing || (isEnemyActing && !isAttacker));
 
@@ -207,6 +226,7 @@ export function BossArena({
   mapKey,
   poisonTurns = 0,
   quicksandPenalty = 0,
+  slimePenalty = 0,
   hasBoss,
   cultistTotal,
   cultistAlive,
@@ -256,11 +276,10 @@ export function BossArena({
 
   useEffect(() => {
     if (bossDefeated) {
-      bossFadeOpacity.value = withDelay(
-        300,
-        withTiming(0, { duration: 580, reduceMotion: ReduceMotion.Never }),
-        ReduceMotion.Never,
-      );
+      bossFadeOpacity.value = withTiming(0, {
+        duration: 720,
+        reduceMotion: ReduceMotion.Never,
+      });
     } else {
       bossFadeOpacity.value = 1;
     }
@@ -324,10 +343,17 @@ export function BossArena({
   }, [playerLungeKey, playerLungeX, isMobile]);
 
   const baseCultistScale = getCultistScale(cultistTotal);
-  const cultistScale = chapterIndex === 2 ? Number((baseCultistScale * 1.25).toFixed(2)) : baseCultistScale;
+  const cultistScale =
+    chapterIndex === 2
+      ? Number((baseCultistScale * 1.25).toFixed(2))
+      : chapterIndex === 3
+        ? encounterKey === 'tree_mini_boss' || stageIndex === 4 || stageIndex === 9
+          ? Number((baseCultistScale * 1.25).toFixed(2))
+          : Number((baseCultistScale * 1.35).toFixed(2))
+        : baseCultistScale;
   const cultistList = Array.from({ length: cultistAlive }, (_, idx) => idx);
   const cultistSlotWidth =
-    chapterIndex === 2 && cultistTotal >= 4
+    (chapterIndex === 2 || chapterIndex === 3) && cultistTotal >= 4
       ? Math.round(82 * baseCultistScale)
       : Math.round(92 * baseCultistScale);
   const heroSpriteScale = isMobile ? 1.35 : 1.55;
@@ -336,9 +362,13 @@ export function BossArena({
       ? isMobile
         ? 1.85
         : 2.15
-      : isMobile
-        ? 1.55
-        : 1.8;
+      : chapterIndex === 3
+        ? isMobile
+          ? 1.5
+          : 1.8
+        : isMobile
+          ? 1.55
+          : 1.8;
 
   useEffect(() => {
     if (enemyAdvancing) {
@@ -445,13 +475,51 @@ export function BossArena({
         return CH2_BOSS_ANIMATIONS.phase2Sandstorm;
     }
   };
-  const bossFrames = chapterIndex === 2 ? getCh2BossFrames(bossAnim) : BOSS_ANIMATIONS[bossAnim];
+  const getCh3BossFrames = (anim: BossAnimationKey) => {
+    switch (anim) {
+      case 'phase1Idle':
+        return CH3_BOSS_ANIMATIONS.phase1Idle;
+      case 'phase1Walk':
+        return CH3_BOSS_ANIMATIONS.phase1Walk;
+      case 'phase1HeavyCleave':
+        return CH3_BOSS_ANIMATIONS.phase1TongueLash;
+      case 'phase1ShieldSlam':
+        return CH3_BOSS_ANIMATIONS.phase1SpitSlime;
+      case 'transition':
+        return CH3_BOSS_ANIMATIONS.transition;
+      case 'phase2Idle':
+      case 'phase2Walk':
+        return CH3_BOSS_ANIMATIONS.phase2Idle;
+      case 'phase2FlameTripleSlash':
+        return CH3_BOSS_ANIMATIONS.phase2VineWhip;
+      case 'phase2MeteorLeap':
+        return CH3_BOSS_ANIMATIONS.phase2Spores;
+    }
+  };
+  const bossFrames =
+    chapterIndex === 3
+      ? getCh3BossFrames(bossAnim)
+      : chapterIndex === 2
+        ? getCh2BossFrames(bossAnim)
+        : BOSS_ANIMATIONS[bossAnim];
   const ch2MapSource =
     mapKey === 'ancient_temple' || stageIndex >= 9 ? CH2_MAP_ASSETS.temple : CH2_MAP_ASSETS.desert;
-  const mapPhase1Source = chapterIndex === 2 ? ch2MapSource : BOSS_MAP_ASSETS.phase1;
-  const mapPhase2Source = chapterIndex === 2 ? CH2_MAP_ASSETS.temple : BOSS_MAP_ASSETS.phase2;
+  const ch3MapSource =
+    mapKey === 'swamp_boss_arena' || stageIndex >= 14 ? CH3_MAP_ASSETS.bossArena : CH3_MAP_ASSETS.swamp;
+  const mapPhase1Source =
+    chapterIndex === 3 ? ch3MapSource : chapterIndex === 2 ? ch2MapSource : BOSS_MAP_ASSETS.phase1;
+  const mapPhase2Source =
+    chapterIndex === 3
+      ? CH3_MAP_ASSETS.bossArena
+      : chapterIndex === 2
+        ? CH2_MAP_ASSETS.temple
+        : BOSS_MAP_ASSETS.phase2;
   const vfxFrames = activeVfx ? BOSS_VFX_ANIMATIONS[activeVfx] : null;
-  const isVfxLooping = activeVfx === 'fireTrail' || activeVfx === 'meteorImpact';
+  const isVfxLooping =
+    activeVfx === 'fireTrail' ||
+    activeVfx === 'meteorImpact' ||
+    activeVfx === 'death_explosion' ||
+    activeVfx === 'toad_death';
 
   const isHeroActing = heroAnim === 'normalSlash' || heroAnim === 'heavySlash';
   const isEnemyActing =
@@ -510,6 +578,11 @@ export function BossArena({
               {t('campaign.boss.hud.arenaQuicksand', { penalty: String(quicksandPenalty) })}
             </AppText>
           ) : null}
+          {slimePenalty > 0 ? (
+            <AppText variant="caption" color="#8be866">
+              {t('campaign.chapterThree.slimeActive', { penalty: String(slimePenalty) })}
+            </AppText>
+          ) : null}
         </View>
 
         {dialogue ? (
@@ -530,6 +603,13 @@ export function BossArena({
           style={[styles.heroSlot, playerStyle]}
         >
           <View style={styles.heroShadow} pointerEvents="none" />
+          {slimePenalty > 0 ? (
+            <Image
+              source={CH3_BOSS_VFX.slimePuddle[0]!.source}
+              resizeMode="contain"
+              style={[styles.slimePuddleUnderHero, WEB_PIXEL_STYLE]}
+            />
+          ) : null}
           <PixelSprite
             frames={heroFrames}
             scale={heroSpriteScale}
@@ -607,9 +687,11 @@ export function BossArena({
               <Image
                 source={
                   droppedLoot.icon === 'pouch'
-                    ? chapterIndex === 2
-                      ? CH2_UI_ASSETS.leatherPouch
-                      : BOSS_UI_ASSETS.lootPouch
+                    ? chapterIndex === 3
+                      ? CH3_UI_ASSETS.swampCharm
+                      : chapterIndex === 2
+                        ? CH2_UI_ASSETS.leatherPouch
+                        : BOSS_UI_ASSETS.lootPouch
                     : BOSS_UI_ASSETS.counterScroll
                 }
                 resizeMode="contain"
@@ -744,6 +826,13 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 999,
     backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+  slimePuddleUnderHero: {
+    position: 'absolute',
+    bottom: -4,
+    width: 120,
+    height: 44,
+    opacity: 0.92,
   },
   enemyCluster: {
     position: 'relative',
