@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { state } from './fixtures/campaign-repositories.mjs';
 
@@ -6,14 +7,16 @@ const fixture = new URL('./fixtures/campaign-repositories.mjs', import.meta.url)
 const src = new URL('../src/', import.meta.url);
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === '@/stores/authStore' || specifier.startsWith('@/data/repositories/')) {
+    if (specifier === '@/stores/authStore' || specifier.startsWith('@/data/repositories/') || specifier === '@/i18n') {
       return { shortCircuit: true, url: fixture.href };
     }
     if (specifier.startsWith('@/data/supabase/')) {
       throw new Error('The campaign command checks must use stubbed repositories.');
     }
     if (specifier.startsWith('@/')) {
-      return nextResolve(new URL(specifier.slice(2) + '.ts', src).href, context);
+      const path = specifier.slice(2);
+      const file = new URL(path + '.ts', src);
+      return nextResolve((existsSync(file) ? file : new URL(path + '/index.ts', src)).href, context);
     }
     return nextResolve(specifier, context);
   },
@@ -33,9 +36,12 @@ const {
   createCampaignBossState,
   getCampaignBossPreparation,
 } = await fromApp('src/domain/services/bossCombatService.ts');
-const { findCampaignBossStage, findCampaignStage } = await fromApp('src/domain/catalog/campaign.ts');
+const { findCampaignBossStage, findCampaignStage, SWAMP_CHARM_ID } = await fromApp('src/domain/catalog/campaign.ts');
+const { getCampaignStoryProgress } = await fromApp('src/domain/catalog/storyFragments.ts');
+const { CAMPAIGN_SKILL_MP_COST } = await fromApp('src/domain/rules.ts');
 const { resolveCampaignAction, startCampaignBattle: createBattle } = await fromApp('src/domain/services/combatService.ts');
-const { createDemoBattleState, mapStoryItemsForUi, storyItemMeta } = await fromApp('src/features/campaign/boss/bossStateAdapter.ts');
+const { createDemoBattleState, getStageStoryItemDrop, mapStoryItemsForUi, ownedIdsFromUnlockedStages, storyItemMeta } =
+  await fromApp('src/features/campaign/boss/bossStateAdapter.ts');
 const now = '2026-12-04T00:00:00Z';
 const store = useCampaignStore.getState();
 const initialProgress = { playerId: 'fixture-p', chapterIndex: 1, stagesCleared: 4, updatedAt: now };
@@ -468,3 +474,411 @@ for (const [classId, skill] of Object.entries(starterSkills)) {
   }
 }
 console.log('Chapter 2 tuning passed for all four classes with a Worn Blade and Travel Cloak at three fixed rolls.');
+
+const missingCursor = Promise.withResolvers();
+const releaseInitialization = Promise.withResolvers();
+await reset(0);
+store.setProgress(null);
+state.progress = null;
+state.beforeProgressSave = () => {
+  delete state.beforeProgressSave;
+  missingCursor.resolve();
+  return releaseInitialization.promise;
+};
+const delayedInitialization = loadCampaignProgress();
+await missingCursor.promise;
+makeKillable(await startCampaignBattle());
+assert.equal((await submitCampaignAction({ type: 'attack' })).summary.settlement, 'confirmed');
+releaseInitialization.resolve();
+assert.equal((await delayedInitialization).stagesCleared, 1, 'A delayed initializer must keep the confirmed stage.');
+assert.equal(state.progress.stagesCleared, 1);
+assert.equal(useCampaignStore.getState().progress.stagesCleared, 1);
+
+for (const [chapterIndex, stagesCleared] of [[1, 5], [2, 10], [3, 15], [4, 15]]) {
+  state.progress = { ...initialProgress, chapterIndex, stagesCleared };
+  const legacy = await loadCampaignProgress();
+  assert.deepEqual([legacy.chapterIndex, legacy.stagesCleared], [chapterIndex + 1, 0]);
+  const battle = await startCampaignBattle();
+  assert.equal(battle.stageId, `campaign-ch${chapterIndex + 1}-st1`);
+  makeKillable(battle);
+  assert.equal((await submitCampaignAction({ type: 'attack' })).summary.settlement, 'confirmed');
+}
+state.progress = { ...initialProgress, chapterIndex: 5, stagesCleared: 15 };
+assert.equal((await loadCampaignProgress()).stagesCleared, 15);
+await assert.rejects(startCampaignBattle(), { message: 'campaign_complete' });
+for (const [chapterIndex, stagesCleared] of [[1, 6], [3, -1], [3, Infinity], [3, NaN], [6, 0], [1.5, 0]]) {
+  state.progress = { ...initialProgress, chapterIndex, stagesCleared };
+  state.calls = [];
+  await assert.rejects(loadCampaignProgress(), { message: 'campaign_progress_invalid' });
+  await assert.rejects(startCampaignBattle(), { message: 'campaign_progress_invalid' });
+  assert.deepEqual(state.calls, []);
+  assert.deepEqual(getCampaignStoryProgress(state.progress).fragments, []);
+}
+const invalidLoadoutBattle = await reset(0);
+for (const invalidSkill of ['removed_skill', 'warrior_core']) {
+  useSkillStore.getState().setEquippedActiveIds([invalidSkill]);
+  assert.deepEqual(await submitCampaignAction({ type: 'skill', skillId: invalidSkill }),
+    { accepted: false, reason: 'skill_equip_invalid' });
+  assert.strictEqual(useCampaignStore.getState().battle, invalidLoadoutBattle);
+  assert.throws(() => resolveCampaignAction(invalidLoadoutBattle, 'skill', invalidSkill, 1, 0.5),
+    { message: 'skill_equip_invalid' });
+}
+assert.deepEqual(state.calls, []);
+for (const rank of [0, -1, 6, 1.5, Infinity, NaN]) {
+  assert.throws(() => resolveCampaignAction(invalidLoadoutBattle, 'skill', 'power_strike', rank, 0.5),
+    { message: 'skill_equip_invalid' });
+}
+console.log('Campaign cursor and action boundaries passed: non-overwriting initialization, legacy and invalid saves, invalid equipped skills.');
+
+const swampBossStage = findCampaignBossStage(3);
+const charm = SWAMP_CHARM_ID;
+const useCharm = { type: 'use-item', itemId: charm };
+const swampPrep = (stagesCleared, chapterIndex = 3) =>
+  getCampaignBossPreparation({ ...initialProgress, chapterIndex, stagesCleared }, swampBossStage);
+assert.deepEqual(swampPrep(9).missingItemIds, [charm]);
+assert.deepEqual(swampPrep(10).missingItemIds, []);
+assert.deepEqual(swampPrep(0, 4).missingItemIds, []);
+assert.deepEqual(swampPrep(14).requiredItemIds, []);
+assert.equal(swampPrep(14).isNext, true);
+assert.equal(storyItemMeta(charm, 'cleanse-poison').name, 'Swamp Charm');
+assert.equal(getStageStoryItemDrop(9, undefined, 3).itemId, charm);
+assert.equal(getStageStoryItemDrop(9, undefined, 4), null);
+assert.deepEqual(ownedIdsFromUnlockedStages(9, 3), []);
+assert.deepEqual(ownedIdsFromUnlockedStages(10, 3), [charm]);
+
+function assertStory(progress, chapterIndexes, artwork) {
+  const story = getCampaignStoryProgress(progress);
+  assert.deepEqual(story.fragments.map(({ chapterIndex }) => chapterIndex), chapterIndexes);
+  assert.equal(story.artwork, artwork);
+}
+
+assertStory(null, [], 'unfinished.png');
+assertStory({ ...initialProgress, chapterIndex: 1, stagesCleared: 5 }, [1], 'after_boss_1.png');
+assertStory({ ...initialProgress, chapterIndex: 2, stagesCleared: 0 }, [1], 'after_boss_1.png');
+assertStory({ ...initialProgress, chapterIndex: 2, stagesCleared: 9 }, [1], 'after_boss_1.png');
+assertStory({ ...initialProgress, chapterIndex: 3, stagesCleared: 0 }, [1, 2], 'after_boss_1_2.png');
+assertStory({ ...initialProgress, chapterIndex: 3, stagesCleared: 15 }, [1, 2, 3], 'after_boss_1_2_3.png');
+assert.deepEqual(getCampaignStoryProgress({ ...initialProgress, chapterIndex: 5 }).fragments.map(
+  ({ id, bossName, artwork }) => [id, bossName, artwork]), [
+  ['the-keeper-of-the-keys', 'Garron', 'boss_1.png'],
+  ['the-one-who-traded-a-name', 'Zahir', 'boss_2.png'],
+  ['the-borrowed-crown', 'Pip', 'boss_3.png'],
+]);
+
+const chapterThreeAction = (battle) =>
+  battle.player.mp >= CAMPAIGN_SKILL_MP_COST &&
+  (battle.boss?.slime || battle.boss?.phase !== 1 || battle.enemy.hp <= 40) ? 'skill' : 'attack';
+const chapterThreeStats = { ...createBaseStats(), vitality: 8 };
+await reset(0, 3);
+state.inventory = starterGear;
+state.character = { ...state.character, level: 2, stats: chapterThreeStats };
+let swampFight = await startCampaignBattle();
+const swampActions = [];
+for (let index = 0; index < 15; index += 1) {
+  const stage = findCampaignStage(3, index);
+  const encounterKey = index === 14 ? 'frog_emperor' : [4, 9].includes(index) ? 'tree_mini_boss'
+    : index >= 10 ? 'strong_frogfolk' : 'frogfolk';
+  assert.equal(swampFight.stageId, `campaign-ch3-st${index + 1}`);
+  assert.equal(stage.encounterKey, encounterKey);
+  assert.equal(stage.mapKey, index === 14 ? 'swamp_boss_arena' : 'swamp');
+  assert.equal(Boolean(swampFight.boss), index === 14);
+  if (index === 14) {
+    assert.deepEqual([swampFight.enemy.maxHp, swampFight.enemy.attack, swampFight.enemy.defense], [220, 20, 12]);
+    assert.deepEqual(swampFight.boss.items.map(({ id, owned, used }) => [id, owned, used]), [[charm, true, false]]);
+    assert.deepEqual(await submitCampaignAction(useCharm), { accepted: false, reason: 'poison_inactive' });
+  }
+  let actions = 0;
+  while (swampFight.outcome === 'ongoing' && actions < 30) {
+    const action = availableCampaignStoryItems(swampFight).length ? useCharm : { type: chapterThreeAction(swampFight) };
+    const result = await submitCampaignAction(action);
+    assert.equal(result.accepted, true);
+    swampFight = result.battle;
+    actions += 1;
+  }
+  assert.equal(swampFight.outcome, 'victory', `Chapter 3 stage ${index + 1}`);
+  assert.equal(status().settlement, 'confirmed');
+  assert.deepEqual(status().earnedStoryItemIds, index === 9 ? [charm] : []);
+  if (index === 14) assert.ok(swampFight.boss.items[0].used);
+  swampActions.push(actions);
+  store.setProgress(null);
+  const saved = await loadCampaignProgress();
+  assertStory(saved, index === 14 ? [1, 2, 3] : [1, 2], index === 14 ? 'after_boss_1_2_3.png' : 'after_boss_1_2.png');
+  if (index === 9) assert.ok(getCampaignBossPreparation(saved, swampBossStage).items[0].owned);
+  swampFight = await startCampaignBattle();
+}
+assert.equal(swampFight.stageId, 'campaign-ch4-st1');
+console.log(`Full Chapter 3 command playthrough passed: stage actions [${swampActions}], Chapter 4 opened.`);
+
+const frogStart = await reset(14, 3);
+const gentleFight = { ...frogStart, player: { ...frogStart.player, attack: 5, defense: 100 } };
+const swampCounterOne = resolve(gentleFight);
+assert.equal(swampCounterOne.boss.slime, null);
+const slimed = resolve(swampCounterOne);
+assert.deepEqual(eventsSince(swampCounterOne, slimed), [
+  { type: 'player-hit', skillId: null, damage: 1, shieldAbsorbed: 0, turn: 2 },
+  { type: 'enemy-hit', damage: 1, turn: 2 },
+  { type: 'slime-applied', slime: { attackPenaltyPercent: 25 }, vfx: 'slime_ball', lingeringVfx: 'slime_puddle', turn: 2 },
+]);
+const swampSkill = resolve(slimed, 'skill');
+const noSlimeSkill = resolve({ ...slimed, boss: { ...slimed.boss, slime: null } }, 'skill');
+assert.equal(swampSkill.enemy.hp, noSlimeSkill.enemy.hp);
+assert.deepEqual(swampSkill.boss.slime, slimed.boss.slime);
+const slimeRefreshed = resolve(swampSkill, 'run', 0.99);
+assert.deepEqual(slimeRefreshed.boss.slime, slimed.boss.slime);
+assert.equal(eventsSince(swampSkill, slimeRefreshed).at(-1).type, 'slime-applied');
+const slimeHitBase = { ...slimeRefreshed, player: { ...slimeRefreshed.player, attack: 16 } };
+const slimeHit = resolve(slimeHitBase);
+assert.deepEqual(eventsSince(slimeHitBase, slimeHit).slice(0, 2), [
+  { type: 'slime-consumed', damagePrevented: 3, turn: slimeHitBase.turn },
+  { type: 'player-hit', skillId: null, damage: 8, shieldAbsorbed: 0, turn: slimeHitBase.turn },
+]);
+assert.equal(slimeHit.boss.slime, null);
+assert.equal(eventsSince(slimed, resolve(slimed)).find(({ type }) => type === 'player-hit').damage, 1);
+assert.throws(() => resolve({ ...slimed, player: { ...slimed.player, mp: 0 } }, 'skill'), { message: 'not_enough_mp' });
+store.setBattle(slimed);
+assert.deepEqual(await submitCampaignAction(useCharm), { accepted: false, reason: 'poison_inactive' });
+assert.strictEqual(useCampaignStore.getState().battle, slimed);
+const counterDefeat = resolve({ ...swampCounterOne, player: { ...swampCounterOne.player, hp: 1 } });
+assert.deepEqual(eventsSince(swampCounterOne, counterDefeat).map(({ type }) => type), ['player-hit', 'enemy-hit', 'battle-ended']);
+
+assert.equal(resolve({ ...slimed, enemy: { ...slimed.enemy, hp: 115 } }, 'skill').boss.phase, 1);
+const swampCrossing = { ...slimed, enemy: { ...slimed.enemy, hp: 114 } };
+const swampPhaseTwo = resolve(swampCrossing, 'skill');
+assert.equal(swampPhaseTwo.enemy.hp, 110);
+assert.equal(swampPhaseTwo.boss.phase, 2);
+assert.equal(swampPhaseTwo.boss.phaseCounterattacks, 1);
+assert.equal(swampPhaseTwo.boss.slime, null);
+assert.deepEqual(eventsSince(swampCrossing, swampPhaseTwo).map(({ type }) => type),
+  ['player-hit', 'phase-changed', 'slime-cleared', 'enemy-hit']);
+const swampPoisonTwo = resolve(swampPhaseTwo);
+assert.equal(swampPoisonTwo.boss.poison, null);
+const swampPoisoned = resolve(swampPoisonTwo);
+assert.deepEqual(swampPoisoned.events.at(-1), {
+  type: 'poison-applied', poison: { damagePerTurn: 4, turnsRemaining: 2 }, vfx: 'poison_gem', turn: swampPoisonTwo.turn,
+});
+const swampPoisonTick = resolve(swampPoisoned, 'run', 0.99);
+assert.deepEqual(eventsSince(swampPoisoned, swampPoisonTick).map(({ type }) => type),
+  ['run-failed', 'poison-tick', 'enemy-hit']);
+const swampPoisonExpired = resolve(swampPoisonTick);
+assert.equal(swampPoisonExpired.boss.poison, null);
+assert.deepEqual(eventsSince(swampPoisoned, swampPoisonExpired).filter(({ type }) => type === 'poison-tick')
+  .map(({ damage, turnsRemaining }) => [damage, turnsRemaining]), [[4, 1], [4, 0]]);
+const swampCleansed = resolve(swampPoisoned, useCharm);
+assert.equal(swampCleansed.turn, swampPoisoned.turn + 1);
+assert.equal(swampCleansed.boss.poison, null);
+assert.deepEqual(eventsSince(swampPoisoned, swampCleansed).map(({ type }) => type),
+  ['story-item-used', 'poison-cleansed', 'enemy-hit']);
+const swampPoisonAgain = resolve(resolve(swampCleansed));
+assert.ok(swampPoisonAgain.boss.poison);
+assert.throws(() => resolve(swampPoisonAgain, useCharm), { message: 'story_item_already_used' });
+const swampPoisonDefeat = resolve({ ...swampPoisoned, player: { ...swampPoisoned.player, hp: 3 } });
+assert.equal(swampPoisonDefeat.outcome, 'defeat');
+assert.deepEqual(eventsSince(swampPoisoned, swampPoisonDefeat).map(({ type }) => type),
+  ['player-hit', 'poison-tick', 'battle-ended']);
+assert.equal(swampPoisonDefeat.events.at(-2).damage, 3);
+const poisonedVictory = resolve({ ...swampPoisoned, enemy: { ...swampPoisoned.enemy, hp: 1 } });
+assert.equal(poisonedVictory.outcome, 'victory');
+assert.deepEqual(eventsSince(swampPoisoned, poisonedVictory).map(({ type }) => type), ['player-hit', 'battle-ended']);
+const swampEscape = resolve(swampPoisoned, 'run', 0);
+assert.equal(swampEscape.outcome, 'fled');
+assert.deepEqual(eventsSince(swampPoisoned, swampEscape).map(({ type }) => type), ['battle-ended']);
+
+store.setBattle({ ...swampPoisonAgain, player: { ...swampPoisonAgain.player, hp: 1 } });
+assert.equal((await submitCampaignAction({ type: 'attack' })).summary.outcome, 'defeat');
+const frogRetry = await startCampaignBattle();
+assert.deepEqual(frogRetry.boss, frogStart.boss);
+store.setBattle(swampPoisoned);
+Math.random = () => 0;
+assert.equal((await submitCampaignAction({ type: 'run' })).summary.settlement, 'not-required');
+assert.deepEqual((await startCampaignBattle()).boss, frogStart.boss);
+Math.random = () => 0.5;
+
+const practice = createDemoBattleState({
+  chapterIndex: 3, stageIndex: 14, ownedItemIds: [], character: state.character,
+  inventory: state.inventory, items: [], skills: [],
+});
+assert.equal(practice.boss.items[0].owned, false);
+assert.throws(() => resolve({ ...swampPoisoned, boss: { ...swampPoisoned.boss, items: practice.boss.items } }, useCharm),
+  { message: 'story_item_not_owned' });
+assert.equal(resolve({ ...practice, enemy: { ...practice.enemy, hp: 1 } }).outcome, 'victory');
+assert.equal(createDemoBattleState({
+  chapterIndex: 3, stageIndex: 14, ownedItemIds: ownedIdsFromUnlockedStages(10, 3), character: state.character,
+  inventory: state.inventory, items: [], skills: [],
+}).boss.items[0].owned, true);
+assertStory(useCampaignStore.getState().progress, [1, 2], 'after_boss_1_2.png');
+console.log('Chapter 3 combat passed: Slime, transition, Poison, Charm, all outcomes, and clean retries.');
+
+for (const stageIndex of [9, 14]) {
+  makeKillable(await reset(stageIndex, 3));
+  state.beforeProgressSave = () => { throw new Error('Simulated campaign save failure'); };
+  const failure = await submitCampaignAction({ type: 'attack' });
+  delete state.beforeProgressSave;
+  assert.equal(failure.summary.settlement, 'unconfirmed');
+  assert.deepEqual(failure.summary.earnedStoryItemIds, []);
+  const saved = await loadCampaignProgress();
+  assert.equal(saved.stagesCleared, stageIndex);
+  assertStory(saved, [1, 2], 'after_boss_1_2.png');
+  if (stageIndex === 9) assert.equal(getCampaignBossPreparation(saved, swampBossStage).items[0].owned, false);
+  await assert.rejects(startCampaignBattle(), { message: 'campaign_settlement_unconfirmed' });
+}
+
+makeKillable(await reset(14, 3));
+const reachedRefresh = Promise.withResolvers();
+const releaseRefresh = Promise.withResolvers();
+state.beforeInventoryRefresh = () => {
+  reachedRefresh.resolve();
+  return releaseRefresh.promise;
+};
+const settlingFrog = submitCampaignAction({ type: 'attack' });
+await reachedRefresh.promise;
+assert.equal(status().settlement, 'pending');
+assert.equal(state.progress.chapterIndex, 4);
+assertStory(await loadCampaignProgress(), [1, 2], 'after_boss_1_2.png');
+assertStory(useCampaignStore.getState().progress, [1, 2], 'after_boss_1_2.png');
+assert.deepEqual(await submitCampaignAction({ type: 'attack' }), { accepted: false, reason: 'battle_busy' });
+await assert.rejects(startCampaignBattle(), { message: 'battle_busy' });
+releaseRefresh.resolve();
+assert.equal((await settlingFrog).summary.settlement, 'confirmed');
+delete state.beforeInventoryRefresh;
+assert.deepEqual(state.calls.slice(0, 3), ['player', 'character', 'progress']);
+assert.equal(state.calls.filter((call) => call === 'progress').length, 1);
+assertStory(useCampaignStore.getState().progress, [1, 2, 3], 'after_boss_1_2_3.png');
+
+for (const firstToFinish of [0, 1]) {
+  await reset(13, 3);
+  const reads = Array.from({ length: 2 }, () => ({
+    reached: Promise.withResolvers(),
+    release: Promise.withResolvers(),
+  }));
+  let readIndex = 0;
+  state.beforeProgressRead = () => {
+    const { reached, release } = reads[readIndex++];
+    reached.resolve();
+    return release.promise;
+  };
+  state.progress = { ...state.progress };
+  const olderRead = loadCampaignProgress();
+  await reads[0].reached.promise;
+  state.progress = { ...state.progress, stagesCleared: 14 };
+  const newerRead = loadCampaignProgress();
+  await reads[1].reached.promise;
+  const loads = [olderRead, newerRead];
+  reads[firstToFinish].release.resolve();
+  await loads[firstToFinish];
+  const lastToFinish = 1 - firstToFinish;
+  reads[lastToFinish].release.resolve();
+  assert.equal((await loads[lastToFinish]).stagesCleared, 14);
+  assert.equal(useCampaignStore.getState().progress.stagesCleared, 14);
+  delete state.beforeProgressRead;
+}
+
+makeKillable(await reset(14, 3));
+const reachedWrite = Promise.withResolvers();
+const releaseWrite = Promise.withResolvers();
+state.beforeProgressSave = () => {
+  reachedWrite.resolve();
+  return releaseWrite.promise;
+};
+const oldFrogWin = submitCampaignAction({ type: 'attack' });
+await reachedWrite.promise;
+switchUser();
+store.setProgress(otherAccountProgress);
+releaseWrite.resolve();
+assert.deepEqual(await oldFrogWin, { accepted: false, reason: 'battle_stale' });
+delete state.beforeProgressSave;
+assert.equal(status(), null);
+assertStory(useCampaignStore.getState().progress, [], 'unfinished.png');
+console.log('Chapter 3 saves passed: pending/unconfirmed settlement, reload, inherited unlocks, practice, account switching and action locks.');
+
+makeKillable(await reset(14, 3));
+const reachedCharacterWrite = Promise.withResolvers();
+const releaseCharacterWrite = Promise.withResolvers();
+state.beforeCharacterSave = () => {
+  reachedCharacterWrite.resolve();
+  return releaseCharacterWrite.promise;
+};
+const logoutSettlement = submitCampaignAction({ type: 'attack' });
+await reachedCharacterWrite.promise;
+state.activeUserId = undefined;
+releaseCharacterWrite.resolve();
+assert.deepEqual(await logoutSettlement, { accepted: false, reason: 'battle_stale' });
+delete state.beforeCharacterSave;
+assert.deepEqual(state.calls, ['player', 'character'], 'Logout must stop further writes in the old settlement.');
+assert.equal(state.progress.chapterIndex, 3);
+assert.equal(useCampaignStore.getState().actionInFlight, false);
+
+const { bootstrapGame, resetBootstrap } = await fromApp('src/game/bootstrap.ts');
+await reset(14, 3);
+const oldBootRead = Promise.withResolvers();
+const releaseOldBoot = Promise.withResolvers();
+state.beforeCharacterRead = () => {
+  delete state.beforeCharacterRead;
+  oldBootRead.resolve();
+  return releaseOldBoot.promise;
+};
+const oldBoot = bootstrapGame();
+await oldBootRead.promise;
+switchUser();
+state.progress = otherAccountProgress;
+resetBootstrap();
+await bootstrapGame();
+assert.equal(usePlayerStore.getState().player.id, newerPlayer.id);
+releaseOldBoot.resolve();
+await oldBoot;
+assert.equal(usePlayerStore.getState().player.id, newerPlayer.id, 'An older bootstrap must not replace the active profile.');
+assert.equal(useCampaignStore.getState().progress.playerId, newerPlayer.id);
+resetBootstrap();
+
+const { assignSystemQuests } = await fromApp('src/game/commands/assignSystemQuests.ts');
+await reset(0);
+const oldQuestRead = Promise.withResolvers();
+const releaseQuestRead = Promise.withResolvers();
+state.beforeQuestRead = () => {
+  delete state.beforeQuestRead;
+  oldQuestRead.resolve();
+  return releaseQuestRead.promise;
+};
+const oldAssignment = assignSystemQuests();
+await oldQuestRead.promise;
+switchUser();
+const newAssignment = assignSystemQuests();
+releaseQuestRead.resolve();
+const [oldAssignmentResult, newAssignmentResult] = await Promise.allSettled([oldAssignment, newAssignment]);
+assert.equal(oldAssignmentResult.status, 'rejected', 'An assignment that lost its account must stop.');
+assert.equal(newAssignmentResult.status, 'fulfilled');
+console.log('Auth boundaries passed: logout stopped further settlement writes, and a superseded bootstrap or quest load did not publish.');
+
+const swampBalance = [];
+for (const [classId, skill] of Object.entries(starterSkills)) {
+  for (const level of [1, 2]) {
+    for (const roll of [0, 0.5, 0.999]) {
+      const hero = { ...state.character, playerId: initialProgress.playerId, classId, level,
+        stats: level === 2 ? chapterThreeStats : createBaseStats() };
+      const results = Array.from({ length: 15 }, (_, stagesCleared) => {
+        let battle = createBattle({ ...initialProgress, chapterIndex: 3, stagesCleared }, hero, starterGear, []);
+        let actions = 0;
+        while (battle.outcome === 'ongoing' && actions < 30) {
+          const action = chapterThreeAction(battle);
+          battle = resolveCampaignAction(battle, action, action === 'skill' ? skill : null, 1, roll);
+          actions += 1;
+        }
+        assert.notEqual(battle.outcome, 'ongoing', `${classId}, level ${level}, stage ${stagesCleared + 1}`);
+        if (level === 2) assert.equal(battle.outcome, 'victory', `${classId}, level 2, stage ${stagesCleared + 1}, roll ${roll}`);
+        return { actions, hp: battle.player.hp, outcome: battle.outcome };
+      });
+      const range = (values) => `${Math.min(...values)}–${Math.max(...values)}`;
+      const ordinary = results.filter((_, index) => ![4, 9, 14].includes(index));
+      const encounter = ({ actions, hp, outcome }) => `${actions} / ${hp} / ${outcome}`;
+      if (level === 2) assert.ok(results[14].actions > Math.max(...results.slice(0, 14).map(({ actions }) => actions)));
+      swampBalance.push({
+        classId, level, roll,
+        ordinary: `${range(ordinary.map(({ actions }) => actions))} / ${range(ordinary.map(({ hp }) => hp))} / ${ordinary.filter(({ outcome }) => outcome === 'victory').length}W`,
+        stage5: encounter(results[4]),
+        stage10: encounter(results[9]),
+        boss: encounter(results[14]),
+      });
+    }
+  }
+}
+console.log('Chapter 3 balance with Worn Blade, Travel Cloak and rank-1 class skill. Actions / HP left / outcome.');
+console.table(swampBalance);

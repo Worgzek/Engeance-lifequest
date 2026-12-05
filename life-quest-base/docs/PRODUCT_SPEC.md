@@ -12,7 +12,7 @@ The app has six main destinations. Settings opens separately.
 | --- | --- |
 | Home | The current character, experience, gold, and active quests |
 | Quests | The quest log and the quest board: the main story, today's dailies, this week's quests, accepted side quests, and quests the player wrote |
-| Story | Turn-based campaign stages with Attack, Skill, and Run, separate from the Main Story quest board. The integrated Chapter 1 finale uses shield and enrage counters. Chapter 2 adds Desert and Ancient Temple encounters, Poison, Quicksand, and a key-gated finale to the same engine. The Chapter 2 arena assets and phase feedback are pending frontend integration. |
+| Story | Turn-based campaign stages with Attack, Skill, Run, and story items, separate from the Main Story quest board. Chapter 1 uses Shield and Enrage. Chapter 2 crosses the Desert to a key-gated Ancient Temple finale with Poison and Quicksand. Chapter 3 crosses the Swamp to the Frog Emperor, who uses Slime and Toxic Spores. The Chapter 3 arena art and effects need frontend integration. |
 | Character | Identity, attribute allocation, profile editing, equipment, inventory, and skills |
 | Rewards | Gold on hand, gold earned, and the equipment shop |
 | Progress | Level progress, milestone achievements, and reward history |
@@ -26,6 +26,7 @@ The app has six main destinations. Settings opens separately.
 - Items, inventory quantities, and three equipment slots: weapon, armor, accessory
 - Skills tied to a class
 - Achievements and the moment each one opened
+- Confirmed campaign progress, which determines story-item ownership and the unlocked painting fragments for Chapters 1–3
 
 Categories are Health, Fitness, Learning, Work, Mindfulness, Social, Creative, Exploration, and Home. Difficulties are Trivial, Easy, Normal, Hard, Epic, and Legendary. Classes offered in onboarding are Warrior, Mage, Assassin, and Ranger. Attributes are Strength, Vitality, Intelligence, Agility, and Wisdom. A class does not restrict quests.
 

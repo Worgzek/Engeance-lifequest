@@ -1,5 +1,6 @@
 import {
   CHAPTER_ONE_BOSS_STAGE,
+  SWAMP_CHARM_ID,
   campaignStageCount,
   findCampaignBossStage,
 } from '@/domain/catalog/campaign';
@@ -117,7 +118,8 @@ export function getStageEnemyCount(chapterIndex: number, stageIndex: number): nu
   if (chapterIndex === 2) {
     return stageIndex >= CHAPTER_2_STAGE_COUNT - 1 ? 0 : getChapter2EnemyCount(stageIndex);
   }
-  if (chapterIndex >= 3) {
+  if (chapterIndex === 3) return stageIndex === campaignStageCount(3) - 1 ? 0 : 1;
+  if (chapterIndex > 3) {
     const total = campaignStageCount(chapterIndex) || 15;
     if (stageIndex >= total - 1) return 1;
     return Math.min(4, 1 + Math.floor(stageIndex / 4));
@@ -146,8 +148,12 @@ export function storyItemMeta(
 } {
   if (effect === 'cleanse-poison' || effect === 'unlock-entry') {
     const antidote = effect === 'cleanse-poison';
-    const key = antidote ? 'campaign.chapterTwoItems.pouch' : 'campaign.chapterTwoItems.key';
-    const name = t ? t(`${key}.name`) : antidote ? 'Leather Pouch' : 'Golden Key';
+    const [key, fallback] = id === SWAMP_CHARM_ID
+      ? ['campaign.chapterThree.charm', 'Swamp Charm']
+      : antidote
+        ? ['campaign.chapterTwoItems.pouch', 'Leather Pouch']
+        : ['campaign.chapterTwoItems.key', 'Golden Key'];
+    const name = t ? t(`${key}.name`) : fallback;
     return {
       name,
       description: t ? t(`${key}.description`) : '',
@@ -194,8 +200,8 @@ export function getStageStoryItemDrop(
   t?: (key: string) => string,
   chapterIndex = 1,
 ): DroppedLootView | null {
-  const bossStage = findCampaignBossStage(chapterIndex) ?? CHAPTER_ONE_BOSS_STAGE;
-  const match = bossStage.boss?.storyItems.find(
+  const bossStage = findCampaignBossStage(chapterIndex);
+  const match = bossStage?.boss?.storyItems.find(
     (entry) => entry.sourceStageIndex === stageIndex,
   );
   if (!match) {

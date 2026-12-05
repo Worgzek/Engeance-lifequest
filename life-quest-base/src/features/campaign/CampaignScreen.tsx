@@ -8,15 +8,16 @@ import { ResponsiveColumns } from '@/components/layout/ResponsiveColumns';
 import { Button, EmptyState, Panel, ProgressBar, Screen, SectionHeader } from '@/components/ui';
 import { AppText } from '@/components/ui/AppText';
 import { CAMPAIGN_CHAPTERS, campaignStageCount } from '@/domain/catalog/campaign';
+import { getCampaignStoryProgress } from '@/domain/catalog/storyFragments';
 import { DomainError } from '@/domain/errors';
 import { defaultCampaignProgress, nextPlayableStage } from '@/domain/services/combatService';
 import { BossPreparationCard } from '@/features/campaign/BossPreparationCard';
 import { ChapterTwoRoadCard } from '@/features/campaign/ChapterTwoRoadCard';
 import { StoryPaintingPanel } from '@/features/campaign/StoryPaintingPanel';
-import { getUnlockedPaintingChapters } from '@/features/campaign/story/paintingAssets';
 import { loadCampaignProgress } from '@/game/commands/loadCampaignProgress';
 import { startCampaignBattle } from '@/game/commands/startCampaignBattle';
 import { useLayoutMode } from '@/layout/useLayoutMode';
+import { useAuthStore } from '@/stores/authStore';
 import { useCampaignStore } from '@/stores/campaignStore';
 import { usePlayerStore } from '@/stores/playerStore';
 import { colors, spacing } from '@/theme';
@@ -26,8 +27,9 @@ export function CampaignScreen() {
   const router = useRouter();
   const { mode } = useLayoutMode();
   const player = usePlayerStore((state) => state.player);
-  const progress = useCampaignStore((state) => state.progress);
-  const demoUnlockedFragments = useCampaignStore((state) => state.demoUnlockedFragments);
+  const accountId = useAuthStore((state) => state.user?.id);
+  const progress = useCampaignStore((state) =>
+    state.progress?.playerId === accountId ? state.progress : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,7 +39,7 @@ export function CampaignScreen() {
     }, []),
   );
 
-  if (!player) {
+  if (!player || player.id !== accountId) {
     return (
       <Screen>
         <DestinationHeader
@@ -55,7 +57,7 @@ export function CampaignScreen() {
   const stagesCleared = effectiveProgress.stagesCleared;
   const stageTotal = campaignStageCount(chapterIndex);
   const finished = Boolean(progress) && nextPlayableStage(progress!) === null;
-  const unlockedPaintingChapters = getUnlockedPaintingChapters(chapterIndex, demoUnlockedFragments);
+  const story = getCampaignStoryProgress(progress);
 
   const onFight = async () => {
     setBusy(true);
@@ -77,7 +79,7 @@ export function CampaignScreen() {
   // On Chapter 1, BossPreparationCard IS the primary hero experience (no redundant plain text box above it!)
   const currentRoad = (
     <View style={styles.mainStack}>
-      <StoryPaintingPanel unlockedChapters={unlockedPaintingChapters} />
+      <StoryPaintingPanel story={story} />
 
       {chapterIndex > 2 ? (
         <Panel style={styles.panel}>

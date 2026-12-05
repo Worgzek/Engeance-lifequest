@@ -7,7 +7,7 @@ import {
 import { getInventory, insertInventoryEntry, listItems } from '@/data/repositories/inventoryRepository';
 import { getPlayer, savePlayer } from '@/data/repositories/playerRepository';
 import { EQUIPMENT_CATALOG } from '@/domain/catalog/items';
-import { findCampaignStage, getCampaignStageStoryItems } from '@/domain/catalog/campaign';
+import { findCampaignStage, getCampaignStageStoryItems, normalizeCampaignProgress } from '@/domain/catalog/campaign';
 import { DomainError } from '@/domain/errors';
 import {
   advanceCampaignProgress,
@@ -74,6 +74,9 @@ export async function submitCampaignAction(request: CampaignActionRequest): Prom
 async function executeTurn(current: CampaignBattleState, request: CampaignActionRequest): Promise<CampaignBattleState> {
   const store = useCampaignStore.getState();
   const ownsActiveAccount = () => useAuthStore.getState().user?.id === current.playerId;
+  const requireActiveAccount = () => {
+    if (!ownsActiveAccount()) throw new DomainError('battle_stale');
+  };
   const player = await getPlayer();
   if (!ownsActiveAccount() || player.id !== current.playerId || useCampaignStore.getState().battle !== current) {
     throw new DomainError('battle_stale');
@@ -139,14 +142,14 @@ async function executeTurn(current: CampaignBattleState, request: CampaignAction
   );
 
   const updatedAt = nowIso();
-  const previousProgress = (await getCampaignProgress(player.id)) ?? defaultCampaignProgress(player.id, updatedAt);
+  const storedProgress = await getCampaignProgress(player.id);
+  requireActiveAccount();
+  if (useCampaignStore.getState().battle !== current) throw new DomainError('battle_stale');
+  const previousProgress = normalizeCampaignProgress(storedProgress ?? defaultCampaignProgress(player.id, updatedAt));
   if (nextPlayableStage(previousProgress)?.id !== stage.id) {
     throw new DomainError('campaign_stage_mismatch');
   }
   const progress = next.outcome === 'victory' ? advanceCampaignProgress(previousProgress, stage, updatedAt) : previousProgress;
-  if (!ownsActiveAccount() || useCampaignStore.getState().battle !== current) {
-    throw new DomainError('battle_stale');
-  }
   let nextPlayer = { ...player, updatedAt };
   let nextCharacter = { ...character, updatedAt };
   const pending: CampaignBattleSummary = { ...summary, settlement: 'pending', rewards: null };
@@ -171,6 +174,7 @@ async function executeTurn(current: CampaignBattleState, request: CampaignAction
   // The existing repository wrapper sequences requests. A failed write can leave partial changes.
   try {
     await db.withTransactionAsync(async () => {
+      requireActiveAccount();
       if (next.outcome === 'defeat') {
         nextPlayer = {
           ...nextPlayer,
@@ -192,7 +196,9 @@ async function executeTurn(current: CampaignBattleState, request: CampaignAction
           lifetimeGoldEarned: nextPlayer.lifetimeGoldEarned + rewards.gold,
         };
         await savePlayer(nextPlayer);
+        requireActiveAccount();
         await saveCharacter(nextCharacter);
+        requireActiveAccount();
         if (rewards.lootItemId) {
           await insertInventoryEntry({
             id: createId(),
@@ -201,6 +207,7 @@ async function executeTurn(current: CampaignBattleState, request: CampaignAction
             quantity: 1,
             acquiredAt: updatedAt,
           });
+          requireActiveAccount();
         }
         await saveCampaignProgress(progress);
       }

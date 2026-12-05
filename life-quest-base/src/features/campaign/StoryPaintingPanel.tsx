@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 
 import { Panel, ProgressBar } from '@/components/ui';
 import { AppText } from '@/components/ui/AppText';
+import { CAMPAIGN_STORY_FRAGMENTS, type CampaignStoryProgress } from '@/domain/catalog/storyFragments';
 import {
-  ACTIVE_PAINTING_CHAPTERS,
   PAINTING_ASSETS,
   PAINTING_ASPECT_RATIO,
   TOTAL_PAINTING_FRAGMENTS,
@@ -13,7 +13,7 @@ import {
 import { colors, radius, spacing } from '@/theme';
 
 interface StoryPaintingPanelProps {
-  unlockedChapters: readonly number[];
+  story: CampaignStoryProgress;
 }
 
 const WEB_PIXEL_STYLE =
@@ -21,30 +21,17 @@ const WEB_PIXEL_STYLE =
     ? ({ imageRendering: 'pixelated' } as unknown as ImageStyle)
     : undefined;
 
-function resolveCompositeImage(unlockedChapters: readonly number[]) {
-  const has1 = unlockedChapters.includes(1);
-  const has2 = unlockedChapters.includes(2);
-  const has3 = unlockedChapters.includes(3);
-  if (has1 && has2 && has3) return PAINTING_ASSETS.afterBoss123;
-  if (has1 && has2 && !has3) return PAINTING_ASSETS.afterBoss12;
-  if (has1 && !has2 && !has3) return PAINTING_ASSETS.afterBoss1;
-  if (!has1 && !has2 && !has3) return PAINTING_ASSETS.unfinished;
-  return null;
-}
-
-export function StoryPaintingPanel({ unlockedChapters }: StoryPaintingPanelProps) {
+export function StoryPaintingPanel({ story }: StoryPaintingPanelProps) {
   const { t } = useTranslation();
-  const initialSelected =
-    unlockedChapters.length > 0 ? unlockedChapters[unlockedChapters.length - 1]! : 1;
+  const initialSelected = story.fragments.at(-1)?.chapterIndex ?? 1;
   const [selectedPiece, setSelectedPiece] = useState<number>(initialSelected);
 
-  const unlockedCount = ACTIVE_PAINTING_CHAPTERS.filter((ch) =>
-    unlockedChapters.includes(ch),
-  ).length;
-  const compositeSource = resolveCompositeImage(unlockedChapters);
-  const isSelectedActive = selectedPiece <= 3;
+  const unlockedChapters: readonly number[] = story.fragments.map(({ chapterIndex }) => chapterIndex);
+  const unlockedCount = unlockedChapters.length;
+  const fragment = CAMPAIGN_STORY_FRAGMENTS.find(({ chapterIndex }) => chapterIndex === selectedPiece);
+  const isSelectedActive = Boolean(fragment);
   const isSelectedUnlocked = unlockedChapters.includes(selectedPiece);
-  const fragmentKey = `campaign.painting.fragments.f${selectedPiece}`;
+  const fragmentKey = fragment?.localeKey;
 
   return (
     <Panel style={styles.rootPanel}>
@@ -78,31 +65,11 @@ export function StoryPaintingPanel({ unlockedChapters }: StoryPaintingPanelProps
       </View>
 
       <View style={styles.canvasFrame}>
-        {compositeSource ? (
-          <Image
-            source={compositeSource}
-            resizeMode="contain"
-            style={[styles.canvasLayer, WEB_PIXEL_STYLE]}
-          />
-        ) : (
-          <>
-            <Image
-              source={PAINTING_ASSETS.unfinished}
-              resizeMode="contain"
-              style={[styles.canvasLayer, WEB_PIXEL_STYLE]}
-            />
-            {ACTIVE_PAINTING_CHAPTERS.map((ch) =>
-              unlockedChapters.includes(ch) && PAINTING_ASSETS.pieces[ch] ? (
-                <Image
-                  key={ch}
-                  source={PAINTING_ASSETS.pieces[ch]}
-                  resizeMode="contain"
-                  style={[styles.canvasLayer, styles.overlayLayer, WEB_PIXEL_STYLE]}
-                />
-              ) : null,
-            )}
-          </>
-        )}
+        <Image
+          source={PAINTING_ASSETS[story.artwork]}
+          resizeMode="contain"
+          style={[styles.canvasLayer, WEB_PIXEL_STYLE]}
+        />
       </View>
 
       <View style={styles.tabsRow}>
@@ -248,11 +215,6 @@ const styles = StyleSheet.create({
   canvasLayer: {
     width: '100%',
     height: '100%',
-  },
-  overlayLayer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
   },
   tabsRow: {
     flexDirection: 'row',

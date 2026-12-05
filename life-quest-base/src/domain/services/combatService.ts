@@ -4,11 +4,14 @@ import {
   CAMPAIGN_RUN_BASE_CHANCE,
   CAMPAIGN_RUN_MAX_CHANCE,
   CAMPAIGN_SKILL_MP_COST,
+  SKILL_MAX_LEVEL,
 } from '@/domain/rules';
-import { campaignStageCount, findCampaignStage } from '@/domain/catalog/campaign';
+import { campaignStageCount, findCampaignStage, normalizeCampaignProgress } from '@/domain/catalog/campaign';
+import { findSkill } from '@/domain/catalog/skills';
 import {
   activateCampaignStoryItem,
   advanceCampaignBossPhase,
+  applyCampaignAttackPenalty,
   applyCampaignBossCounterattack,
   applyCampaignSkillPenalty,
   createCampaignBossState,
@@ -102,7 +105,8 @@ export function defaultCampaignProgress(playerId: string, updatedAt: string): Ca
 }
 
 export function nextPlayableStage(progress: CampaignProgress): CampaignStage | null {
-  return findCampaignStage(progress.chapterIndex, progress.stagesCleared);
+  const cursor = normalizeCampaignProgress(progress);
+  return findCampaignStage(cursor.chapterIndex, cursor.stagesCleared);
 }
 
 export function startCampaignBattle(
@@ -272,7 +276,8 @@ export function resolveCampaignAction(
 
   let hit: number;
   if (action === 'skill') {
-    if (!skillId) {
+    if (!skillId || findSkill(skillId)?.category !== 'active' ||
+      !Number.isInteger(skillLevel) || skillLevel < 1 || skillLevel > SKILL_MAX_LEVEL) {
       throw new DomainError('skill_equip_invalid');
     }
     if (state.player.mp < CAMPAIGN_SKILL_MP_COST) {
@@ -286,6 +291,7 @@ export function resolveCampaignAction(
     ({ state, hit } = applyCampaignSkillPenalty(state, hit));
   } else if (action === 'attack') {
     hit = damageRoll(state.player.attack, state.enemy.defense, variance);
+    ({ state, hit } = applyCampaignAttackPenalty(state, hit));
   } else {
     throw new DomainError('campaign_action_invalid');
   }
@@ -349,6 +355,7 @@ export function advanceCampaignProgress(
   stage: CampaignStage,
   updatedAt: string,
 ): CampaignProgress {
+  progress = normalizeCampaignProgress(progress);
   if (stage.chapterIndex !== progress.chapterIndex || stage.stageIndex !== progress.stagesCleared) {
     throw new DomainError('campaign_stage_mismatch');
   }

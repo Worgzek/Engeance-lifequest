@@ -1311,8 +1311,8 @@ export const en = {
         blurb: 'Cross the desert and earn the Golden Key to enter the ancient temple.',
       },
       '3': {
-        title: 'Ironvale',
-        blurb: 'Hard hills and harder foes. Hold the line.',
+        title: 'The Swamp',
+        blurb: 'Cross the swamp and confront the Frog Emperor.',
       },
       '4': {
         title: 'Stormreach',
@@ -1329,6 +1329,9 @@ export const en = {
       elite_scorpion: 'Elite Scorpion',
       temple_guardian_mummy: 'Temple Guardian Mummy',
       temple_boss: 'Ancient Temple Boss',
+      frogfolk: 'Frogfolk',
+      tree_mini_boss: 'Swamp Tree',
+      strong_frogfolk: 'Veteran Frogfolk',
       frog_emperor: 'The Frog Emperor',
       ash_wolf: 'Ash Wolf',
       ash_bandit: 'Ash Bandit',
@@ -1374,6 +1377,16 @@ export const en = {
     chapterTwoItems: {
       pouch: { name: 'Leather Pouch', description: 'Removes active Poison once per battle.' },
       key: { name: 'Golden Key', description: 'Opens the Ancient Temple Boss encounter.' },
+    },
+    chapterThree: {
+      charm: {
+        name: 'Swamp Charm',
+        description: 'Earned at Stage 10. Spend one turn to clear active Poison once per battle.',
+      },
+      phaseOne: 'Phase 1 · Slime',
+      phaseTwo: 'Phase 2 · Toxic Spores',
+      slimeActive: 'Slime · Next normal attack deals {{penalty}}% less damage.',
+      slimeHit: 'Slime · −{{damage}} HP',
     },
     chapterTwoRoad: {
       eyebrow: 'Chapter 2 · Desert & Ancient Temple',
@@ -1454,23 +1467,23 @@ export const en = {
       fragments: {
         f1: {
           title: 'Fragment 1: The Keeper of the Keys',
-          boss: 'Boss: Garron, the Dark Knight — warden of the prison and the kingdom’s mightiest swordsman',
-          story: 'Garron was once Kael’s sword master, the only man allowed to stand armed behind the king. One night, King Aldren summoned him: "Someone stands behind me whenever I look in the mirror. Do you see him?" Garron saw nothing and told his king he was merely tired—a regret he carried for life. Three days later came the king’s order: "If Kael comes back looking for me, lock him away. Do not let him remember." For seven years, Garron stood outside Kael’s cell practicing the first sword form he ever taught him, so at least one of them would still remember.',
+          boss: 'Boss: Garron, the Dark Knight, warden of the prison and the kingdom\'s mightiest swordsman',
+          story: 'Garron was once Kael\'s sword master, the only man allowed to stand armed behind the king. One night, King Aldren summoned him: "Someone stands behind me whenever I look in the mirror. Do you see him?"\n\nGarron saw nothing. He told his king that he was merely tired. He has regretted it more than anything in his life.\n\nThree days later, the king gave an order: "If Kael comes back looking for me, lock him away. Do not let him remember." For seven years, Garron has guarded the student he loved like a son. Every night he stands outside Kael\'s cell and practises the first sword form he ever taught him, so that at least one of them still remembers.',
           lastWords: '"I did not imprison you to punish you. I was hiding you."',
-          trace: 'In the fragment, behind the king’s shoulder, rests a hand in a white glove. The painter swears he never painted it.',
+          trace: 'In the fragment, behind the king\'s shoulder, rests a hand in a white glove. The painter swears he never painted it.',
         },
         f2: {
           title: 'Fragment 2: The One Who Traded a Name',
           boss: 'Boss: Zahir, the Scorpion Warrior of the Desert',
-          story: 'Zahir was once a general of the frontier. As drought dragged on and his pleas to the capital went unanswered, a faceless envoy appeared among the dunes offering water for the whole tribe in exchange for "one small thing: the king’s name, taken from your memories." Angry at being abandoned, Zahir agreed. The water rose, and his body grew armour and venom. Later he found the corpse of the last royal messenger carrying the king’s decree: the water caravan had already been on its way, arriving just one day too late.',
+          story: 'Zahir was once a general of the frontier. The drought dragged on, his people were dying, and his pleas to the capital went unanswered.\n\nThen a faceless envoy appeared among the dunes and named a price: water for the whole tribe, in exchange for "one small thing: the king\'s name, taken from your memories." Zahir agreed. He was angry at the king who had abandoned him.\n\nThe water rose, and his body grew armour and venom. Later he found the corpse of the last royal messenger. In its satchel lay the king\'s decree: the water caravan was already on its way. It had arrived just one day too late.',
           lastWords: '"He never abandoned us. Someone held that caravan back... long enough for me to lose hope."',
           trace: 'The decree is stamped over with a strange seal: an empty picture frame.',
         },
         f3: {
           title: 'Fragment 3: The Borrowed Crown',
           boss: 'Boss: The Frog Emperor, lord of the swamp',
-          story: 'He was once Pip, the court jester and the king’s true friend. On the night the portrait was to be hung, the king placed his crown on Pip’s head: "Wear it for me tonight. It is coming for the king’s face." Understanding he was the decoy, Pip nodded—then terror took him at the last moment. He threw down the crown and ran, but the crown followed him into the swamp and twisted him into a bloated Emperor forcing the frogfolk to bow, hoping that thing would believe the lie and leave the real king in peace.',
-          lastWords: '"I ran once. For seven years I have tried to play the part... Did it believe me?" — From the bottom of the swamp, a polite voice answers: "No."',
+          story: 'He was once Pip, the court jester, the only one who dared tell the king the truth, disguised as jokes. The two were friends.\n\nOn the night the portrait was to be hung, the king placed his crown on Pip\'s head: "Wear it for me tonight. It is coming for the king\'s face." Pip understood that he was to be the decoy. He nodded. Then, at the last moment, terror took him. He threw down the crown and ran.\n\nThe crown would not leave him. It followed him into the swamp and turned him into a bloated thing that calls itself Emperor. He forces the frogfolk to bow, because if enough of them believe he is king, perhaps that thing will believe it too, and the real king will be left in peace.',
+          lastWords: '"I ran once. For seven years I have tried to play the part... Did it believe me?"\n\nFrom the bottom of the swamp, a polite voice answers: "No."',
           trace: 'The water reflects Kael, and standing behind him, the figure in white gloves.',
         },
       },
@@ -1487,6 +1500,7 @@ export const en = {
       shieldInactive: 'The Boss no longer has an active Shield to break.',
       enrageInactive: 'The Boss is not currently Enraged.',
       poisonInactive: 'You are not currently Poisoned.',
+      goldenKeyRequired: 'Collect the Golden Key at stage 9 to enter the Ancient Temple.',
       stageMismatch: 'Stage state changed. Return to Story to reload your progress.',
     },
     boss: {
@@ -1602,7 +1616,7 @@ export const en = {
         specialItemsHeader: 'Special Story Relics ({{ready}}/{{total}})',
         badgeUsed: 'USED',
         badgeMissing: 'MISSING (ST. {{stage}})',
-        badgeBossOnly: 'USE AT ST. 5',
+        badgeBossOnly: 'USE AT ST. {{stage}}',
         badgeReady: 'USE NOW · x1',
         badgeWaitPhase: 'WAIT CONDITION',
         battleLogHeader: 'Battle Log',
@@ -1619,6 +1633,7 @@ export const en = {
         ch2IntroDialogue: 'Zahir, the Ancient Temple Boss, steps forward — beware Poison and Quicksand!',
         ch2DialoguePhase2: 'The Scorpion Lord rages — Quicksand engulfs the ancient temple!',
         floatPoisonCleansed: 'CLEANSED!',
+        floatPoisonTick: 'Poison · −{{damage}} HP',
         floatQuicksandConsumed: '-{{damage}} HP (Quicksand -{{prevented}})',
         floatEnemyPoison: '-{{damage}} HP · POISONED!',
         floatEnemyQuicksand: '-{{damage}} HP · QUICKSAND!',
@@ -1628,7 +1643,7 @@ export const en = {
         nextStageNamed: 'Proceed to Stage {{stage}} ({{enemy}})',
         nextStageSimple: 'Proceed to Stage {{stage}}',
         pickupRelicBtn: '{{icon}} Collect {{name}}',
-        ownedRelicBtn: '✅ Collected {{name}} (Use at Stage 5)',
+        ownedRelicBtn: '✅ Collected {{name}} (Use at Stage {{stage}})',
         nextStageBossBtn: 'Proceed to Stage 5 (Finale Boss · 2 Phases)',
         nextStageCultistBtn: 'Proceed to Stage {{stage}} ({{count}} foes)',
         replayCurrentBtn: 'Retry This Stage',
@@ -1638,7 +1653,7 @@ export const en = {
         stageVictoryBadge: 'STAGE {{stage}} CLEARED',
         bossVictoryTitle: 'Blackflame Warden Vanquished!',
         stageVictoryTitle: 'Ashwood Outpost Cleared',
-        storyUnlockedHeader: '📜 Story Fragment Unlocked',
+        stageStoryHeader: '📜 Stage Story',
         storyStage2:
           'Among the outpost ashes lies the Shield-Break Scroll — the ancient key capable of shattering the Warden’s barrier at Stage 5.',
         storyStage4:

@@ -304,7 +304,14 @@ export interface CampaignTempleBossConfig extends CampaignBossConfigBase {
   quicksand: { everyCounterattacks: number; skillPenaltyPercent: number };
 }
 
-export type CampaignBossConfig = CampaignShieldBossConfig | CampaignTempleBossConfig;
+export interface CampaignSwampBossConfig extends CampaignBossConfigBase {
+  mechanic: 'slime-poison';
+  phaseChangeHpPercent: number;
+  poison: CampaignTempleBossConfig['poison'];
+  slime: { everyCounterattacks: number; attackPenaltyPercent: number };
+}
+
+export type CampaignBossConfig = CampaignShieldBossConfig | CampaignTempleBossConfig | CampaignSwampBossConfig;
 
 export interface CampaignStoryItemState extends CampaignStoryItem {
   owned: boolean;
@@ -318,6 +325,10 @@ export interface CampaignPoisonState {
 
 export interface CampaignQuicksandState {
   skillPenaltyPercent: number;
+}
+
+export interface CampaignSlimeState {
+  attackPenaltyPercent: number;
 }
 
 interface CampaignBossStateBase {
@@ -336,6 +347,13 @@ export type CampaignBossState = CampaignBossStateBase & (
       poison: CampaignPoisonState | null;
       quicksand: CampaignQuicksandState | null;
     }
+  | {
+      mechanic: 'slime-poison';
+      config: CampaignSwampBossConfig;
+      phaseCounterattacks: number;
+      poison: CampaignPoisonState | null;
+      slime: CampaignSlimeState | null;
+    }
 );
 
 export type CampaignActionRequest =
@@ -351,11 +369,14 @@ export type CampaignCombatEvent = { turn: number } & (
   | { type: 'shield-broken'; cause: 'item' | 'phase-change' }
   | { type: 'story-item-used'; itemId: string; effect: CampaignStoryItemEffect }
   | { type: 'enrage-suppressed' }
-  | { type: 'poison-applied'; poison: CampaignPoisonState; vfx: 'venom_droplet' }
+  | { type: 'poison-applied'; poison: CampaignPoisonState; vfx: 'venom_droplet' | 'poison_gem' }
   | { type: 'poison-tick'; damage: number; turnsRemaining: number }
   | { type: 'poison-cleansed'; itemId: string }
   | { type: 'quicksand-applied'; quicksand: CampaignQuicksandState; vfx: 'quicksand_pool' }
   | { type: 'quicksand-consumed'; damagePrevented: number }
+  | { type: 'slime-applied'; slime: CampaignSlimeState; vfx: 'slime_ball'; lingeringVfx: 'slime_puddle' }
+  | { type: 'slime-consumed'; damagePrevented: number }
+  | { type: 'slime-cleared'; cause: 'phase-change' }
   | { type: 'battle-ended'; outcome: Exclude<CampaignBattleOutcome, 'ongoing'> }
 );
 
@@ -372,8 +393,9 @@ export interface CampaignStage {
   stageIndex: number;
   enemy: CampaignEnemy;
   boss?: CampaignBossConfig;
-  mapKey?: 'desert' | 'ancient_temple';
-  encounterKey?: 'mummy' | 'scorpion' | 'elite_scorpion' | 'temple_guardian_mummy' | 'temple_boss';
+  mapKey?: 'desert' | 'ancient_temple' | 'swamp' | 'swamp_boss_arena';
+  encounterKey?: 'mummy' | 'scorpion' | 'elite_scorpion' | 'temple_guardian_mummy' | 'temple_boss'
+    | 'frogfolk' | 'tree_mini_boss' | 'strong_frogfolk' | 'frog_emperor';
   experienceReward: number;
   goldReward: number;
   defeatGoldLoss: number;
@@ -440,7 +462,7 @@ export type CampaignBattleSummary = {
 
 export const CAMPAIGN_ACTION_REJECTIONS = [
   'battle_over', 'battle_busy', 'battle_stale', 'campaign_stage_mismatch', 'campaign_missing',
-  'campaign_unavailable', 'campaign_action_invalid', 'skill_equip_invalid', 'not_enough_mp', 'story_item_invalid',
+  'campaign_unavailable', 'campaign_progress_invalid', 'campaign_action_invalid', 'skill_equip_invalid', 'not_enough_mp', 'story_item_invalid',
   'story_item_not_owned', 'story_item_already_used', 'shield_inactive', 'enrage_inactive', 'poison_inactive',
 ] as const;
 

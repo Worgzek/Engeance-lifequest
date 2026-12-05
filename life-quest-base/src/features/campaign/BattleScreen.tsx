@@ -58,6 +58,7 @@ import { SpecialItemButton } from '@/features/campaign/boss/SpecialItemButton';
 import { submitCampaignAction } from '@/game/commands/performCampaignAction';
 import { startCampaignBattle } from '@/game/commands/startCampaignBattle';
 import { useLayoutMode } from '@/layout/useLayoutMode';
+import { useAuthStore } from '@/stores/authStore';
 import { useCampaignStore } from '@/stores/campaignStore';
 import { useInventoryStore } from '@/stores/inventoryStore';
 import { usePlayerStore } from '@/stores/playerStore';
@@ -94,6 +95,11 @@ function mapRejectionMessage(
 }
 
 export function BattleScreen() {
+  const accountId = useAuthStore((state) => state.user?.id);
+  return <AccountBattleScreen key={accountId} accountId={accountId} />;
+}
+
+function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
   const { t } = useTranslation();
   const router = useRouter();
   const params = useLocalSearchParams<{
@@ -105,13 +111,13 @@ export function BattleScreen() {
   }>();
   const { isMobile } = useLayoutMode();
 
-  const battle = useCampaignStore((state) => state.battle);
-  const progress = useCampaignStore((state) => state.progress);
-  const summary = useCampaignStore((state) => state.summary);
-  const lastRewards = useCampaignStore((state) => state.lastRewards);
+  const battle = useCampaignStore((state) => state.battle?.playerId === accountId ? state.battle : null);
+  const progress = useCampaignStore((state) => state.progress?.playerId === accountId ? state.progress : null);
+  const summary = useCampaignStore((state) => state.summary?.playerId === accountId ? state.summary : null);
+  const lastRewards = useCampaignStore((state) => state.summary?.playerId === accountId ? state.lastRewards : null);
   const actionInFlight = useCampaignStore((state) => state.actionInFlight);
-  const character = usePlayerStore((state) => state.character);
-  const inventory = useInventoryStore((state) => state.inventory);
+  const character = usePlayerStore((state) => state.character?.playerId === accountId ? state.character : null);
+  const inventory = useInventoryStore((state) => state.inventory?.playerId === accountId ? state.inventory : null);
   const items = useInventoryStore((state) => state.items);
   const skills = useSkillStore((state) => state.skills);
   const equippedActiveIds = useSkillStore((state) => state.equippedActiveIds);
@@ -139,6 +145,8 @@ export function BattleScreen() {
 
   // Unified visual overlay state driven by CampaignBattleState.events (for both real & demo modes)
   const [localTransitioning, setLocalTransitioning] = useState(false);
+  const [holdPhaseOne, setHoldPhaseOne] = useState(false);
+  const [heldPlayerHp, setHeldPlayerHp] = useState<number | null>(null);
   const [localHeroAnim, setLocalHeroAnim] = useState<KnightAnimationKey>('idle');
   const [localAnim, setLocalAnim] = useState<BossAnimationKey>('phase1Idle');
   const [localCultistAnim, setLocalCultistAnim] = useState<CultistAnimationKey>('idle');
@@ -191,6 +199,8 @@ export function BattleScreen() {
       setDeferResultOverlay(false);
       setShowBossGate(hasBoss && chapterIndex === 1 && initialEventsCount <= 1);
       setLocalTransitioning(false);
+      setHoldPhaseOne(false);
+      setHeldPlayerHp(null);
       setLocalHeroAnim('idle');
       setLocalAnim(isBossEnraged ? 'phase2Idle' : 'phase1Idle');
       setLocalCultistAnim('idle');
@@ -199,9 +209,9 @@ export function BattleScreen() {
         hasBoss
           ? chapterIndex === 2
             ? t('campaign.boss.combat.ch2IntroDialogue')
-            : isBossEnraged
-              ? t('campaign.boss.combat.dialogueIntroEnrage')
-              : t('campaign.boss.combat.dialogueIntroShield')
+            : chapterIndex === 1
+              ? t(isBossEnraged ? 'campaign.boss.combat.dialogueIntroEnrage' : 'campaign.boss.combat.dialogueIntroShield')
+              : null
           : null,
       );
       setLocalFloating(null);
@@ -216,15 +226,22 @@ export function BattleScreen() {
     (stageIndex: number, overrideOwnedIds?: readonly string[], overrideChapter?: number) => {
       const targetChapter = overrideChapter ?? demoChapterIndex;
       const ownedIds = overrideOwnedIds ?? demoOwnedRef.current;
-      const nextDemo = createDemoBattleState({
-        chapterIndex: targetChapter,
-        stageIndex,
-        ownedItemIds: ownedIds,
-        character,
-        inventory,
-        items,
-        skills,
-      });
+      let nextDemo: CampaignBattleState;
+      try {
+        nextDemo = createDemoBattleState({
+          chapterIndex: targetChapter,
+          stageIndex,
+          ownedItemIds: ownedIds,
+          character,
+          inventory,
+          items,
+          skills,
+        });
+      } catch (error) {
+        if (!(error instanceof DomainError) || error.message !== 'boss_items_required') throw error;
+        setError(t(targetChapter === 2 ? 'campaign.errors.goldenKeyRequired' : 'campaign.boss.prep.missingBlockedWarn'));
+        return;
+      }
       setPickedDemoStageItem(false);
       setError(null);
       setDemoChapterIndex(targetChapter);
@@ -232,7 +249,7 @@ export function BattleScreen() {
       setDemoBattle(nextDemo);
       const isBossP2 =
         nextDemo.boss?.phase === 2 &&
-        (nextDemo.boss.mechanic === 'poison-quicksand' || nextDemo.boss.enrage === 'active');
+        (nextDemo.boss.mechanic !== undefined || nextDemo.boss.enrage === 'active');
       resetOverlay(
         nextDemo.events.length,
         Boolean(nextDemo.boss),
@@ -240,7 +257,7 @@ export function BattleScreen() {
         targetChapter,
       );
     },
-    [character, demoChapterIndex, inventory, items, resetOverlay, skills],
+    [character, demoChapterIndex, inventory, items, resetOverlay, skills, t],
   );
 
   useEffect(() => {
@@ -254,7 +271,7 @@ export function BattleScreen() {
       lastRealStageRef.current = battle.stageId;
       const isBossP2 =
         battle.boss?.phase === 2 &&
-        (battle.boss.mechanic === 'poison-quicksand' || battle.boss.enrage === 'active');
+        (battle.boss.mechanic !== undefined || battle.boss.enrage === 'active');
       resetOverlay(
         battle.events.length,
         Boolean(battle.boss),
@@ -313,7 +330,7 @@ export function BattleScreen() {
         <DestinationHeader
           eyebrow={t('campaign.eyebrow')}
           title={t('campaign.battleTitle')}
-          subtitle={t('campaign.errors.noBattle')}
+          subtitle={error ?? t('campaign.errors.noBattle')}
         />
         <View style={styles.emptyActions}>
           <Button
@@ -362,13 +379,16 @@ export function BattleScreen() {
   const cultistAlive = !hasBoss ? (visualCultistAlive ?? rawCultistAlive) : 0;
   const bossState = activeBattle.boss;
   const ch2BossState = bossState?.mechanic === 'poison-quicksand' ? bossState : null;
-  const ch1BossState = bossState && bossState.mechanic !== 'poison-quicksand' ? bossState : null;
+  const ch1BossState = bossState && !bossState.mechanic ? bossState : null;
+  const swampBossState = bossState?.mechanic === 'slime-poison' ? bossState : null;
+  const poisonTurns = bossState?.mechanic ? bossState.poison?.turnsRemaining ?? 0 : 0;
   const availableItems = availableCampaignStoryItems(activeBattle);
   const availableItemIds = new Set(availableItems.map((entry) => entry.id));
 
   // On Boss stage, storyItems come directly from `boss.items`.
   // On pre-boss stages, display the chapter counter items (excluding unlock-entry keys) with ownership status.
-  const chapterBossStoryItems = findCampaignBossStage(currentChapter)?.boss?.storyItems ?? [];
+  const chapterBossStage = findCampaignBossStage(currentChapter);
+  const chapterBossStoryItems = chapterBossStage?.boss?.storyItems ?? [];
   const storyItems: readonly SpecialCounterItem[] = bossState
     ? mapStoryItemsForUi(bossState.items, availableItemIds, t)
     : chapterBossStoryItems
@@ -384,7 +404,7 @@ export function BattleScreen() {
                   stagesCleared: activeBattle.stageIndex,
                   updatedAt: '',
                 },
-                findCampaignBossStage(currentChapter) ?? undefined,
+                chapterBossStage ?? undefined,
               ).items.some((entry) => entry.id === item.id && entry.owned);
           return {
             id: item.id,
@@ -399,7 +419,7 @@ export function BattleScreen() {
           };
         });
 
-  const phase: BossPhase = localTransitioning ? 'transition_p2' : (bossState?.phase ?? 1);
+  const phase: BossPhase = localTransitioning ? 'transition_p2' : holdPhaseOne ? 1 : (bossState?.phase ?? 1);
   const enemyDisplayName = hasBoss && isChapterOne
     ? t('campaign.boss.name')
     : t(activeBattle.enemy.nameKey, { defaultValue: activeBattle.enemy.nameKey });
@@ -414,7 +434,7 @@ export function BattleScreen() {
     bossName: enemyDisplayName,
     bossHp: activeBattle.enemy.hp,
     bossMaxHp: activeBattle.enemy.maxHp,
-    playerHp: activeBattle.player.hp,
+    playerHp: heldPlayerHp ?? activeBattle.player.hp,
     playerMaxHp: activeBattle.player.maxHp,
     playerMp: activeBattle.player.mp,
     playerMaxMp: activeBattle.player.maxMp,
@@ -466,14 +486,18 @@ export function BattleScreen() {
     const enrageSuppressed = newEvents.find((ev) => ev.type === 'enrage-suppressed');
     const poisonApplied = newEvents.find((ev) => ev.type === 'poison-applied');
     const poisonCleansed = newEvents.find((ev) => ev.type === 'poison-cleansed');
+    const poisonTick = newEvents.find((ev) => ev.type === 'poison-tick');
     const quicksandApplied = newEvents.find((ev) => ev.type === 'quicksand-applied');
     const quicksandConsumed = newEvents.find((ev) => ev.type === 'quicksand-consumed');
+    const slimeConsumed = newEvents.find((ev) => ev.type === 'slime-consumed');
     const runFailed = newEvents.find((ev) => ev.type === 'run-failed');
 
     if (isRun && !runFailed) {
       setDyingCultistIndices([]);
       setVisualCultistAlive(null);
       setDeferResultOverlay(false);
+      setHeldPlayerHp(null);
+      setHoldPhaseOne(false);
       setLocalHeroAnim('idle');
       setBusy(false);
       return;
@@ -541,13 +565,17 @@ export function BattleScreen() {
         } else if (phaseChanged) {
           setLocalTransitioning(true);
           setLocalAnim('transition');
-          setLocalFloating(t('campaign.boss.combat.floatPhase2'));
+          setLocalFloating(slimeConsumed && playerHit
+            ? t('campaign.chapterThree.slimeHit', { damage: String(playerHit.damage) })
+            : t(nextBattle.chapterIndex === 3 ? 'campaign.chapterThree.phaseTwo' : 'campaign.boss.combat.floatPhase2'));
           setLocalFloatingTone('break');
-          setLocalDialogue(
-            nextBattle.chapterIndex === 2
-              ? t('campaign.boss.combat.ch2DialoguePhase2')
-              : t('campaign.boss.combat.dialoguePhase2'),
-          );
+          if (nextBattle.chapterIndex <= 2) {
+            setLocalDialogue(
+              nextBattle.chapterIndex === 2
+                ? t('campaign.boss.combat.ch2DialoguePhase2')
+                : t('campaign.boss.combat.dialoguePhase2'),
+            );
+          }
         } else if (playerHit && playerHit.type === 'player-hit') {
           if (playerHit.shieldAbsorbed > 0) {
             setLocalFloating(
@@ -564,6 +592,9 @@ export function BattleScreen() {
                 prevented: String(quicksandConsumed.damagePrevented),
               }),
             );
+            setLocalFloatingTone('blocked');
+          } else if (slimeConsumed) {
+            setLocalFloating(t('campaign.chapterThree.slimeHit', { damage: String(playerHit.damage) }));
             setLocalFloatingTone('blocked');
           } else {
             setLocalFloating(`-${playerHit.damage} HP`);
@@ -600,13 +631,21 @@ export function BattleScreen() {
       setLocalHeroAnim('idle');
       setLocalVfx(null);
       setLocalTransitioning(false);
+      setHoldPhaseOne(false);
       setDyingCultistIndices([]);
       setVisualCultistAlive(prevHasBoss ? null : nextAlive);
-      setDeferResultOverlay(false);
+      setDeferResultOverlay(Boolean(poisonTick && nextBattle.outcome === 'defeat'));
+      if (poisonTick) {
+        setHeldPlayerHp(prevBattle.player.hp - poisonTick.damage);
+        setLocalFloating(t('campaign.boss.combat.floatPoisonTick', { damage: String(poisonTick.damage) }));
+        setLocalFloatingTone('enemy');
+      } else if (nextBattle.outcome !== 'ongoing') {
+        setHeldPlayerHp(null);
+      }
 
       const isBossVisualEnraged =
         nextBattle.boss?.phase === 2 &&
-        (nextBattle.boss.mechanic === 'poison-quicksand' || nextBattle.boss.enrage === 'active');
+        (nextBattle.boss.mechanic !== undefined || nextBattle.boss.enrage === 'active');
       if (prevHasBoss) {
         setLocalAnim(isBossVisualEnraged ? 'phase2Idle' : 'phase1Idle');
       } else {
@@ -620,9 +659,6 @@ export function BattleScreen() {
           setHighestUnlockedStage((prev) =>
             Math.max(prev, Math.min(stageCap, nextBattle.stageIndex + 1)),
           );
-          if (nextBattle.stageIndex === chapterTotal - 1 && nextBattle.chapterIndex <= 3) {
-            useCampaignStore.getState().unlockDemoFragment(nextBattle.chapterIndex);
-          }
         }
         setBusy(false);
         return;
@@ -631,6 +667,14 @@ export function BattleScreen() {
       if (!enemyHit) {
         if (nextBattle.outcome === 'defeat') {
           setLocalHeroAnim('death');
+        }
+        if (poisonTick) {
+          schedule(() => {
+            setHeldPlayerHp(null);
+            setDeferResultOverlay(false);
+            setBusy(false);
+          }, 400);
+          return;
         }
         setBusy(false);
         return;
@@ -647,6 +691,7 @@ export function BattleScreen() {
 
         schedule(() => {
           setShakeKey((k) => k + 1);
+          setHeldPlayerHp(null);
           setLocalHeroAnim(nextBattle.outcome === 'defeat' ? 'death' : 'hurt');
           if (enemyHit.type === 'enemy-hit') {
             setLocalFloating(
@@ -667,7 +712,7 @@ export function BattleScreen() {
             setLocalVfx(null);
           } else {
             const isCh1Shield =
-              nextBattle.boss?.mechanic !== 'poison-quicksand' && nextBattle.boss?.shieldActive;
+              !nextBattle.boss?.mechanic && nextBattle.boss?.shieldActive;
             setLocalAnim(
               isBossVisualEnraged
                 ? 'phase2FlameTripleSlash'
@@ -676,10 +721,10 @@ export function BattleScreen() {
                   : 'phase1HeavyCleave',
             );
             setLocalVfx(
-              poisonApplied
-                ? 'venom_droplet'
+              poisonApplied?.vfx === 'venom_droplet'
+                ? poisonApplied.vfx
                 : quicksandApplied
-                  ? 'quicksand_pool'
+                  ? quicksandApplied.vfx
                   : isBossVisualEnraged && nextBattle.chapterIndex === 1
                     ? 'fireTrail'
                     : null,
@@ -688,6 +733,7 @@ export function BattleScreen() {
 
           schedule(() => {
             setEnemyAdvancing(false);
+            setDeferResultOverlay(false);
             setLocalHeroAnim(nextBattle.outcome === 'defeat' ? 'death' : 'idle');
             setLocalAnim(isBossVisualEnraged ? 'phase2Walk' : 'phase1Walk');
             setLocalCultistAnim(prevHasBoss ? 'idle' : 'walk');
@@ -701,7 +747,7 @@ export function BattleScreen() {
             }, 260);
           }, 340);
         }, 260);
-      }, phaseChanged ? 280 : 140);
+      }, phaseChanged || poisonTick ? 280 : 140);
     }, settleMs);
   };
 
@@ -711,6 +757,9 @@ export function BattleScreen() {
     }
     setBusy(true);
     setError(null);
+    setDeferResultOverlay(true);
+    setHoldPhaseOne(swampBossState?.phase === 1);
+    if (poisonTurns > 0) setHeldPlayerHp(activeBattle.player.hp);
 
     const isRun = request.type === 'run';
     const isUseItem = request.type === 'use-item';
@@ -721,7 +770,6 @@ export function BattleScreen() {
       if (!hasBoss) {
         setVisualCultistAlive(cultistAlive);
       }
-      setDeferResultOverlay(true);
       setPlayerStrikeHoldMs(holdMs);
       setPlayerLungeKey((k) => k + 1);
       setLocalHeroAnim('walk');
@@ -737,6 +785,8 @@ export function BattleScreen() {
         clearTimers();
         setVisualCultistAlive(null);
         setDeferResultOverlay(false);
+        setHeldPlayerHp(null);
+        setHoldPhaseOne(false);
         setLocalHeroAnim('idle');
         setBusy(false);
         return;
@@ -758,6 +808,8 @@ export function BattleScreen() {
         clearTimers();
         setVisualCultistAlive(null);
         setDeferResultOverlay(false);
+        setHeldPlayerHp(null);
+        setHoldPhaseOne(false);
         setLocalHeroAnim('idle');
         setBusy(false);
         const reason = err instanceof DomainError ? err.message : 'campaign_unavailable';
@@ -772,6 +824,8 @@ export function BattleScreen() {
       clearTimers();
       setVisualCultistAlive(null);
       setDeferResultOverlay(false);
+      setHeldPlayerHp(null);
+      setHoldPhaseOne(false);
       setLocalHeroAnim('idle');
       setBusy(false);
       setError(mapRejectionMessage(result.reason, t));
@@ -795,7 +849,7 @@ export function BattleScreen() {
 
   const earnedStoryItems = !activeModeDemo ? (summary?.earnedStoryItemIds ?? []) : [];
   const stageStoryDrop =
-    (isChapterOne || currentChapter === 2) && !deferResultOverlay && viewState.outcome === 'victory'
+    !deferResultOverlay && viewState.outcome === 'victory'
       ? getStageStoryItemDrop(viewState.stageIndex, t, currentChapter)
       : null;
   const showArenaControls = ongoing || deferResultOverlay;
@@ -847,7 +901,7 @@ export function BattleScreen() {
                   ? t('campaign.boss.combat.demoSubtitleBoss', {
                       turn: String(viewState.turn),
                     })
-                  : currentChapter === 2
+                  : currentChapter === 2 || currentChapter === 3
                     ? t('campaign.boss.combat.demoSubtitleEnemy', {
                         turn: String(viewState.turn),
                         count: String(viewState.cultistTotal),
@@ -878,7 +932,7 @@ export function BattleScreen() {
                   setDemoMode(false);
                   const isRealP2 =
                     battle.boss?.phase === 2 &&
-                    (battle.boss.mechanic === 'poison-quicksand' || battle.boss.enrage === 'active');
+                    (battle.boss.mechanic !== undefined || battle.boss.enrage === 'active');
                   resetOverlay(
                     battle.events.length,
                     Boolean(battle.boss),
@@ -1024,7 +1078,8 @@ export function BattleScreen() {
           chapterIndex={currentChapter}
           stageIndex={stageIndex}
           encounterKey={currentStageSpec?.encounterKey}
-          poisonTurns={ch2BossState?.poison?.turnsRemaining ?? 0}
+          poisonTurns={poisonTurns}
+          slimePenalty={swampBossState?.slime?.attackPenaltyPercent ?? 0}
           quicksandPenalty={ch2BossState?.quicksand?.skillPenaltyPercent ?? 0}
           bossName={viewState.bossName}
           hp={viewState.bossHp}
@@ -1042,7 +1097,7 @@ export function BattleScreen() {
           stageIndex={stageIndex}
           encounterKey={currentStageSpec?.encounterKey}
           mapKey={currentStageSpec?.mapKey}
-          poisonTurns={ch2BossState?.poison?.turnsRemaining ?? 0}
+          poisonTurns={poisonTurns}
           quicksandPenalty={ch2BossState?.quicksand?.skillPenaltyPercent ?? 0}
           hasBoss={viewState.hasBoss}
           cultistTotal={viewState.cultistTotal}
@@ -1149,8 +1204,8 @@ export function BattleScreen() {
                     ? t('campaign.boss.combat.badgeMissing', {
                         stage: String(item.sourceStageIndex + 1),
                       })
-                    : !viewState.hasBoss
-                      ? t('campaign.boss.combat.badgeBossOnly')
+                    : !viewState.hasBoss && chapterBossStage
+                      ? t('campaign.boss.combat.badgeBossOnly', { stage: String(chapterBossStage.stageIndex + 1) })
                       : item.available
                         ? t('campaign.boss.combat.badgeReady')
                         : t('campaign.boss.combat.badgeWaitPhase');

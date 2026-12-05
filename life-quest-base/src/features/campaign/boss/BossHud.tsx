@@ -29,6 +29,7 @@ interface BossHudProps {
   encounterKey?: CampaignStage['encounterKey'];
   poisonTurns?: number;
   quicksandPenalty?: number;
+  slimePenalty?: number;
   bossName: string;
   hp: number;
   maxHp: number;
@@ -57,6 +58,7 @@ export function BossHud({
   encounterKey,
   poisonTurns = 0,
   quicksandPenalty = 0,
+  slimePenalty = 0,
   bossName,
   hp,
   maxHp,
@@ -106,8 +108,13 @@ export function BossHud({
   }));
 
   const isChapterTwo = chapterIndex === 2;
+  const isChapterThree = chapterIndex === 3;
   const isEnragedPhase = phase === 2 || phase === 'transition_p2';
-  const phaseText = !hasBoss
+  const phaseText = isChapterThree
+    ? hasBoss
+      ? t(isEnragedPhase ? 'campaign.chapterThree.phaseTwo' : 'campaign.chapterThree.phaseOne')
+      : t('campaign.boss.hud.ch2MonstersLeft', { alive: String(cultistAlive), total: String(cultistTotal) })
+    : !hasBoss
     ? isChapterTwo
       ? t('campaign.boss.hud.ch2MonstersLeft', {
           alive: String(cultistAlive),
@@ -134,6 +141,11 @@ export function BossHud({
             : t('campaign.boss.hud.phase1Broken');
 
   const getBossStatusText = (): string | null => {
+    if (isChapterThree) {
+      if (poisonTurns > 0) return t('campaign.boss.hud.arenaPoison', { turns: String(poisonTurns) });
+      if (slimePenalty > 0) return t('campaign.chapterThree.slimeActive', { penalty: String(slimePenalty) });
+      return null;
+    }
     if (isChapterTwo) {
       if (poisonTurns > 0) {
         return t('campaign.boss.hud.ch2HintPoison', { turns: String(poisonTurns) });
@@ -179,7 +191,7 @@ export function BossHud({
     : BOSS_UI_ASSETS.cultistAvatar;
 
   const statusText = hasBoss ? getBossStatusText() : null;
-  const isDangerHeader = isChapterTwo
+  const isDangerHeader = isChapterTwo || isChapterThree
     ? isEnragedPhase || poisonTurns > 0
     : isEnragedPhase && enrageState === 'active';
 

@@ -3072,10 +3072,13 @@ function checkChapterOneBoss(): void {
   });
   const cloakGear = equipItemRecord(cloak.inventory, 'travel-cloak').inventory;
   const unequipped = unequipItemRecord(cloakGear, 'armor').inventory;
-  const results = CHARACTER_CLASSES.map(({ id, skillId }) => {
+  const results = CHARACTER_CLASSES.map(({ id, skillId: coreSkillId }) => {
     const hero = character({ classId: id });
     const bare = startCampaignBattle(progress, hero, bareGear, []);
     const armored = startCampaignBattle(progress, hero, cloakGear, []);
+    const active = SKILLS.find((skill) => skill.classId === id && skill.category === 'active');
+    assert.ok(active, `${id} has an active combat skill`);
+    assert.throws(() => resolveCampaignAction(bare, 'skill', coreSkillId, 1, 0.5), { message: 'skill_equip_invalid' });
     assert.ok(armored.player.maxHp > bare.player.maxHp && armored.player.defense > bare.player.defense);
     assert.deepEqual(startCampaignBattle(progress, hero, unequipped, []).player, bare.player);
     const play = (initial: typeof battle, roll: number) => {
@@ -3086,7 +3089,7 @@ function checkChapterOneBoss(): void {
         if (item) {
           current = resolveCampaignAction(current, { type: 'use-item', itemId: item.id }, null, 1, roll);
         } else if (current.player.mp >= CAMPAIGN_SKILL_MP_COST) {
-          current = resolveCampaignAction(current, 'skill', skillId, 1, roll);
+          current = resolveCampaignAction(current, 'skill', active.id, 1, roll);
         } else {
           current = resolveCampaignAction(current, 'attack', null, 1, roll);
         }

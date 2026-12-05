@@ -39,6 +39,21 @@ record its provenance, licenses, and any asset-generation tools.
 | tsx | 4.23.15 | Local game-rule test runner |
 | TypeScript and Expo | 6.0.3 / 58.0.26 | Typecheck and web export |
 
-Chapter 2 introduced zero runtime dependencies, imported assets, and runtime AI integrations. The
-compatibility UI reuses the integrated Chapter 1 artwork. Chapter 2 map, sprite, and VFX asset
-provenance belongs to the frontend integration once those assets are selected.
+The Chapter 2 backend added no runtime dependencies, imported assets, or runtime AI integrations.
+It used Chapter 1 fallback art at delivery. The integrated Chapter 2 maps, sprites, and effects
+are tracked in `assets/chapter_2/`. Record their provenance, licenses, and generation tools in the
+team inventory.
+
+## Chapter 3 backend and story fragments
+
+| Name | Use |
+| --- | --- |
+| OpenAI Codex / ChatGPT | Implementation, regression checks, balance fixtures, localization, and handoff |
+| `awesome-gamedev-agent-skills` | RPG, game AI, save-system, and game-jam guidance |
+| `code-review` | Pre-commit standards and specification review |
+| Node.js, tsx, TypeScript, Expo | Campaign fixtures, game-rule checks, typecheck, and offline web export |
+| Team-supplied hackathon design archive | Source for the Chapter 3 asset mapping and the Chapters 1–3 narrative. The gallery reuses the existing `assets/painted/` PNGs. |
+
+This contribution adds no runtime dependencies, runtime AI services, or imported binary assets.
+Record the archive’s art provenance, licenses, and any asset-generation tools in the team inventory
+when the Chapter 3 sprites and maps are integrated.
