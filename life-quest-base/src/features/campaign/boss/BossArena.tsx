@@ -71,6 +71,7 @@ interface BossArenaProps {
   shakeKey: number;
   flashKey: number;
   playerLungeKey: number;
+  playerAdvancing?: boolean;
   playerStrikeHoldMs?: number;
   enemyAdvancing: boolean;
   activeCultistIndex?: number | null;
@@ -243,6 +244,7 @@ export function BossArena({
   shakeKey,
   flashKey,
   playerLungeKey,
+  playerAdvancing,
   playerStrikeHoldMs = 420,
   enemyAdvancing,
   activeCultistIndex = null,
@@ -327,6 +329,24 @@ export function BossArena({
   }, [flashKey, flashOpacity]);
 
   useEffect(() => {
+    if (playerAdvancing !== undefined) {
+      if (playerAdvancing) {
+        const heroBox = heroBoxRef.current;
+        const enemyBox = enemyBoxRef.current;
+        const gap = enemyBox.x - (heroBox.x + heroBox.width);
+        const dashDistance = Math.max(40, Math.round(gap + (isMobile ? 24 : 38)));
+        playerLungeX.value = withTiming(dashDistance, {
+          duration: 260,
+          reduceMotion: ReduceMotion.Never,
+        });
+      } else {
+        playerLungeX.value = withTiming(0, {
+          duration: 240,
+          reduceMotion: ReduceMotion.Never,
+        });
+      }
+      return;
+    }
     if (playerLungeKey === 0) {
       return;
     }
@@ -340,7 +360,7 @@ export function BossArena({
       withTiming(dashDistance, { duration: holdMs, reduceMotion: ReduceMotion.Never }),
       withTiming(0, { duration: 240, reduceMotion: ReduceMotion.Never }),
     );
-  }, [playerLungeKey, playerLungeX, isMobile]);
+  }, [playerAdvancing, playerLungeKey, playerLungeX, isMobile]);
 
   const baseCultistScale = getCultistScale(cultistTotal);
   const cultistScale =

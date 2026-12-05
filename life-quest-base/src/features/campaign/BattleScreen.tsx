@@ -159,6 +159,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
   const [shakeKey, setShakeKey] = useState(0);
   const [flashKey, setFlashKey] = useState(0);
   const [playerLungeKey, setPlayerLungeKey] = useState(0);
+  const [playerAdvancing, setPlayerAdvancing] = useState(false);
   const [playerStrikeHoldMs, setPlayerStrikeHoldMs] = useState(420);
 
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -222,6 +223,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       setShakeKey(0);
       setFlashKey(0);
       setPlayerLungeKey(0);
+      setPlayerAdvancing(false);
     },
     [clearTimers, t],
   );
@@ -475,11 +477,14 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     request: CampaignActionRequest,
     strikeHoldMs: number,
     isComboHeavy = false,
+    startedAtMs = Date.now(),
   ) => {
     const isRun = request.type === 'run';
     const isUseItem = request.type === 'use-item';
     const isRealHeavy = isUseItem || request.type === 'skill' || isComboHeavy;
-    const returnStartMs = 260 + strikeHoldMs;
+    const elapsedMs = Math.max(0, Date.now() - startedAtMs);
+    const impactDelay = isRun ? 60 : Math.max(0, 420 - elapsedMs);
+    const returnStartMs = isRun ? 60 : Math.max(impactDelay + 140, 260 + strikeHoldMs - elapsedMs);
     const returnDoneMs = returnStartMs + 240;
 
     const newEvents = nextBattle.events.slice(seenEventCountRef.current);
@@ -505,6 +510,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       setDeferResultOverlay(false);
       setHeldPlayerHp(null);
       setHoldPhaseOne(false);
+      setPlayerAdvancing(false);
       setLocalHeroAnim('idle');
       setBusy(false);
       return;
@@ -525,7 +531,6 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     const bossKilled = prevHasBoss && nextBattle.outcome === 'victory';
     const hasMonsterDeath = killedIndices.length > 0 || bossKilled;
 
-    const impactDelay = isRun ? 60 : 400;
     schedule(() => {
       if (isRealHeavy || phaseChanged || shieldBroken || enrageSuppressed) {
         setFlashKey((k) => k + 1);
@@ -621,6 +626,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     const effectiveReturnDoneMs = isRun ? 120 : returnDoneMs;
     if (!isRun) {
       schedule(() => {
+        setPlayerAdvancing(false);
         setLocalHeroAnim('walk');
         // Play monster death animation & Boss death explosion VFX AFTER character finishes full attack animation at target
         if (killedIndices.length > 0) {
@@ -650,7 +656,6 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       setLocalHeroAnim('idle');
       setLocalVfx(null);
       setLocalTransitioning(false);
-      setLocalComboCount(0);
       setHoldPhaseOne(false);
       setDyingCultistIndices([]);
       setVisualCultistAlive(prevHasBoss ? null : nextAlive);
@@ -795,11 +800,12 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     setHoldPhaseOne(swampBossState?.phase === 1);
     if (poisonTurns > 0) setHeldPlayerHp(activeBattle.player.hp);
 
+    const startedAtMs = Date.now();
     const isRun = request.type === 'run';
     const isUseItem = request.type === 'use-item';
     const isComboHeavy = request.type === 'attack' && localComboCount >= 2;
     const isHeavy = isUseItem || request.type === 'skill' || isComboHeavy;
-    const holdMs = isHeavy ? 640 : 420;
+    const holdMs = isHeavy ? 760 : 480;
 
     if (!isRun) {
       if (!hasBoss) {
@@ -809,6 +815,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
         setLocalComboCount(isComboHeavy ? 0 : localComboCount + 1);
       }
       setPlayerStrikeHoldMs(holdMs);
+      setPlayerAdvancing(true);
       setPlayerLungeKey((k) => k + 1);
       setLocalHeroAnim('walk');
       schedule(() => {
@@ -825,6 +832,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
         setDeferResultOverlay(false);
         setHeldPlayerHp(null);
         setHoldPhaseOne(false);
+        setPlayerAdvancing(false);
         setLocalHeroAnim('idle');
         setBusy(false);
         return;
@@ -841,13 +849,14 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
           adventureBonus(skills),
         );
         setDemoBattle(nextDemo);
-        playResolvedTurnAnimation(demoBattle, nextDemo, request, holdMs, isComboHeavy);
+        playResolvedTurnAnimation(demoBattle, nextDemo, request, holdMs, isComboHeavy, startedAtMs);
       } catch (err) {
         clearTimers();
         setVisualCultistAlive(null);
         setDeferResultOverlay(false);
         setHeldPlayerHp(null);
         setHoldPhaseOne(false);
+        setPlayerAdvancing(false);
         setLocalHeroAnim('idle');
         setBusy(false);
         const reason = err instanceof DomainError ? err.message : 'campaign_unavailable';
@@ -864,12 +873,13 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       setDeferResultOverlay(false);
       setHeldPlayerHp(null);
       setHoldPhaseOne(false);
+      setPlayerAdvancing(false);
       setLocalHeroAnim('idle');
       setBusy(false);
       setError(mapRejectionMessage(result.reason, t));
       return;
     }
-    playResolvedTurnAnimation(prevBattle, result.battle, request, holdMs, isComboHeavy);
+    playResolvedTurnAnimation(prevBattle, result.battle, request, holdMs, isComboHeavy, startedAtMs);
   };
 
   const act = (action: CampaignAction, skillId?: string) => {
@@ -1158,6 +1168,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
           shakeKey={shakeKey}
           flashKey={flashKey}
           playerLungeKey={playerLungeKey}
+          playerAdvancing={playerAdvancing}
           playerStrikeHoldMs={playerStrikeHoldMs}
           enemyAdvancing={enemyAdvancing}
           activeCultistIndex={activeCultistIndex}
