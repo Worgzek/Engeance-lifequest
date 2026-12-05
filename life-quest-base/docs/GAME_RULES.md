@@ -227,6 +227,30 @@ and allows retaliation.
   Victory advances the cursor, and stage 10 opens Chapter 3. Defeat keeps the cursor and applies
   the existing gold loss. Escape leaves the save unchanged.
 
+### Chapter 3 The Swamp
+
+Frogfolk occupy stages 1–4 and 6–9. A Swamp Tree guards stages 5 and 10. Stronger Frogfolk fight
+at stages 11–14. The Frog Emperor has 220 HP, 20 ATK and 12 DEF and fights in his own arena at stage 15.
+
+- Phase 1 applies or refreshes one Slime charge after every second counterattack the player survives.
+  The next valid normal Attack deals 75% of its rolled damage, rounded down to at least 1.
+  Skills leave Slime in place.
+- At 50% HP or below, a surviving Emperor transforms and clears Slime. The immediate retaliation
+  counts as the first counterattack of phase 2. Every third surviving phase 2 counterattack applies
+  Poison, which deals 4 HP before retaliation on each of the next two continuing turns.
+- A confirmed stage 10 clear grants the Swamp Charm. It spends one turn to remove active Poison
+  before the tick. It is optional for entry and usable once per attempt. Ownership survives reloads
+  and is inherited from existing saves already past stage 10.
+- Poison can defeat the player. A killing player hit or successful Run ends the battle immediately.
+  Confirmed victory over the Frog Emperor opens Chapter 4.
+
+### Story fragments
+
+Confirmed Boss clears in Chapters 1–3 reveal The Keeper of the Keys, The One Who Traded a Name,
+and The Borrowed Crown, respectively. The gallery reads saved campaign progress, so older saves
+inherit the fragments they have earned. Practice, lost battles, and failed or pending settlements
+grant no fragments. See the [Chapter 3 handoff](CHAPTER_3_BACKEND_HANDOFF.md) for tuning and asset mappings.
+
 ## What the rules refuse
 
 - Negative experience, gold, or attributes

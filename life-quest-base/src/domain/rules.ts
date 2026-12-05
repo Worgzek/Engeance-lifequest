@@ -88,3 +88,28 @@ export const CHAPTER_TWO_BOSS_TUNING = {
   poison: { everyCounterattacks: 3, damagePerTurn: 3, durationTurns: 2 },
   quicksand: { everyCounterattacks: 2, skillPenaltyPercent: 25 },
 } as const;
+
+/** Chapter 3 stages 1–14 in order, as [HP, ATK, DEF]. */
+export const CHAPTER_THREE_ENEMY_TUNING = [
+  [98, 15, 8],
+  [104, 15, 8],
+  [110, 16, 8],
+  [116, 16, 9],
+  [140, 18, 10],
+  [120, 16, 9],
+  [124, 17, 9],
+  [128, 17, 9],
+  [132, 17, 10],
+  [160, 19, 11],
+  [144, 18, 10],
+  [148, 18, 10],
+  [152, 19, 11],
+  [156, 19, 11],
+] as const;
+
+export const CHAPTER_THREE_BOSS_TUNING = {
+  enemy: [220, 20, 12],
+  phaseChangeHpPercent: 50,
+  slime: { everyCounterattacks: 2, attackPenaltyPercent: 25 },
+  poison: { everyCounterattacks: 3, damagePerTurn: 4, durationTurns: 2 },
+} as const;

@@ -1313,8 +1313,8 @@ export const vi: Locale = {
         blurb: 'Vượt qua sa mạc và lấy Chìa khóa vàng để vào đền cổ.',
       },
       '3': {
-        title: 'Ironvale',
-        blurb: 'Đồi cứng và địch cứng hơn. Giữ vững hàng.',
+        title: 'Đầm lầy',
+        blurb: 'Băng qua đầm lầy và đối đầu với Hoàng Đế Ếch.',
       },
       '4': {
         title: 'Stormreach',
@@ -1331,6 +1331,9 @@ export const vi: Locale = {
       elite_scorpion: 'Bọ cạp tinh nhuệ',
       temple_guardian_mummy: 'Xác ướp hộ vệ đền',
       temple_boss: 'Trùm Đền cổ',
+      frogfolk: 'Tộc Ếch',
+      tree_mini_boss: 'Cây Đầm Lầy',
+      strong_frogfolk: 'Chiến Binh Tộc Ếch',
       frog_emperor: 'Hoàng Đế Ếch',
       ash_wolf: 'Sói Ash',
       ash_bandit: 'Cướp Ash',
@@ -1376,6 +1379,18 @@ export const vi: Locale = {
     chapterTwoItems: {
       pouch: { name: 'Túi da', description: 'Giải Độc một lần mỗi trận.' },
       key: { name: 'Chìa khóa vàng', description: 'Mở lối vào trận đấu với Trùm Đền cổ.' },
+    },
+    chapterThree: {
+      charm: {
+        name: 'Bùa Đầm Lầy',
+        description: 'Nhận sau khi vượt ải 10. Tốn một lượt để giải Độc đang có, mỗi trận dùng một lần.',
+        bossOnly: 'DÙNG Ở ẢI 15',
+        collected: '✅ Đã sở hữu {{name}} (Dùng tại Ải 15)',
+      },
+      phaseOne: 'Giai đoạn 1 · Chất nhầy',
+      phaseTwo: 'Giai đoạn 2 · Bào tử độc',
+      slimeActive: 'Chất nhầy · Đòn đánh thường tiếp theo giảm {{penalty}}% sát thương.',
+      slimeHit: 'Chất nhầy · −{{damage}} HP',
     },
     chapterTwoRoad: {
       eyebrow: 'Chương 2 · Sa mạc & Đền cổ',
@@ -1464,7 +1479,7 @@ export const vi: Locale = {
         f2: {
           title: 'Mảnh 2: Kẻ Đánh Đổi Một Cái Tên',
           boss: 'Trùm: Zahir — Chiến Binh Bọ Cạp của Sa Mạc',
-          story: 'Zahir từng là tướng quân nơi biên ải. Khi hạn hán kéo dài và mọi lời cầu cứu gửi về kinh thành đều bặt tin, một sứ giả vô diện xuất hiện giữa đồi cát, ra giá nguồn nước cho cả bộ tộc để đổi lấy "một điều nhỏ: cái tên của nhà vua, xóa khỏi ký ức ngươi." Phẫn uất vì nghĩ mình bị bỏ rơi, Zahir đồng ý. Nước dâng lên, còn cơ thể ngài mọc giáp và nọc độc. Về sau ngài tìm thấy xác người đưa tin hoàng gia cuối cùng mang theo chiếu chỉ của nhà vua: đoàn xe chở nước vốn đã lên đường từ trước, chỉ đến trễ đúng một ngày.',
+          story: 'Zahir từng là tướng quân nơi biên ải. Hạn hán kéo dài, dân của ông lần lượt chết, còn những lời cầu cứu gửi về kinh thành đều bặt tin. Rồi một sứ giả vô diện xuất hiện giữa đồi cát, ra giá nguồn nước cho cả bộ tộc để đổi lấy "một điều nhỏ: cái tên của nhà vua, xóa khỏi ký ức ngươi." Phẫn uất vì nghĩ mình bị bỏ rơi, Zahir đồng ý. Nước dâng lên, còn cơ thể ngài mọc giáp và nọc độc. Về sau ngài tìm thấy xác người đưa tin hoàng gia cuối cùng mang theo chiếu chỉ của nhà vua: đoàn xe chở nước vốn đã lên đường từ trước, chỉ đến trễ đúng một ngày.',
           lastWords: '"Ngài chưa từng bỏ rơi chúng ta. Có kẻ đã chặn đoàn xe đó lại... đủ lâu để ta đánh mất hy vọng."',
           trace: 'Trên chiếu chỉ bị đóng đè một con dấu kỳ lạ: một khung tranh trống rỗng.',
         },
@@ -1640,7 +1655,7 @@ export const vi: Locale = {
         stageVictoryBadge: 'ĐÃ VƯỢT QUA ẢI {{stage}}',
         bossVictoryTitle: 'Vệ Thần Hắc Hỏa Đã Ngã Xuống!',
         stageVictoryTitle: 'Đã Quét Sạch Tiền Đồn Ashwood',
-        storyUnlockedHeader: '📜 Mảnh Cốt Truyện Mở Khóa',
+        stageStoryHeader: '📜 Câu Chuyện Của Ải',
         storyStage2:
           'Giữa tàn tích tiền đồn Ải 2, bạn tìm thấy Cuộn Sớ Phá Khiên — chìa khóa cổ đại có thể phá vỡ lớp Hộ Thuẫn của Vệ Thần ở Ải 5.',
         storyStage4:

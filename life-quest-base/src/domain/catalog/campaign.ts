@@ -1,11 +1,16 @@
 import {
   CAMPAIGN_CHAPTER_STAGE_COUNTS,
   CHAPTER_ONE_BOSS_TUNING,
+  CHAPTER_THREE_BOSS_TUNING,
+  CHAPTER_THREE_ENEMY_TUNING,
   CHAPTER_TWO_BOSS_TUNING,
   CHAPTER_TWO_ENEMY_TUNING,
 } from '@/domain/rules';
-import { campaignBossConfigSchema, campaignTempleBossConfigSchema } from '@/domain/schemas';
-import type { CampaignChapter, CampaignShieldBossConfig, CampaignStage, CampaignTempleBossConfig } from '@/domain/types';
+import { campaignBossConfigSchema, campaignSwampBossConfigSchema, campaignTempleBossConfigSchema } from '@/domain/schemas';
+import type {
+  CampaignChapter, CampaignProgress, CampaignShieldBossConfig, CampaignStage, CampaignSwampBossConfig,
+  CampaignTempleBossConfig,
+} from '@/domain/types';
 
 const CHAPTER_META = [
   { id: 'campaign-ashwood', enemyPrefix: 'ash' },
@@ -46,19 +51,40 @@ const chapterTwoBoss: CampaignTempleBossConfig = campaignTempleBossConfigSchema.
   ],
 });
 
+const chapterThreeBossStageIndex = CAMPAIGN_CHAPTER_STAGE_COUNTS[2] - 1;
+const { enemy: swampBossStats, ...swampBossRules } = CHAPTER_THREE_BOSS_TUNING;
+export const SWAMP_CHARM_ID = 'ch3-swamp-charm';
+const chapterThreeBoss: CampaignSwampBossConfig = campaignSwampBossConfigSchema.refine(
+  ({ storyItems }) => storyItems.every(({ sourceStageIndex }) => sourceStageIndex < chapterThreeBossStageIndex),
+  'Story items must be earned in a stage before the Boss.',
+).parse({
+  mechanic: 'slime-poison',
+  ...swampBossRules,
+  storyItems: [{ id: SWAMP_CHARM_ID, sourceStageIndex: 9, effect: 'cleanse-poison' }],
+});
+
 type StageOverride = Pick<CampaignStage, 'boss' | 'encounterKey' | 'mapKey'> &
   { enemy: Partial<CampaignStage['enemy']> };
 
-function chapterTwoStage(
+function encounterStage(
   encounterKey: NonNullable<CampaignStage['encounterKey']>,
+  mapKey: NonNullable<CampaignStage['mapKey']>,
   [maxHp, attack, defense]: readonly [number, number, number],
 ): StageOverride {
-  return {
-    encounterKey,
-    mapKey: encounterKey === 'temple_boss' ? 'ancient_temple' : 'desert',
-    enemy: { nameKey: `campaign.enemies.${encounterKey}`, maxHp, attack, defense },
-  };
+  return { encounterKey, mapKey, enemy: { nameKey: `campaign.enemies.${encounterKey}`, maxHp, attack, defense } };
 }
+
+function chapterTwoStage(
+  encounterKey: NonNullable<CampaignStage['encounterKey']>,
+  stats: readonly [number, number, number],
+): StageOverride {
+  return encounterStage(encounterKey, encounterKey === 'temple_boss' ? 'ancient_temple' : 'desert', stats);
+}
+
+const swampStages = CHAPTER_THREE_ENEMY_TUNING.map((stats, index) => {
+  const encounter = index === 4 || index === 9 ? 'tree_mini_boss' : index >= 10 ? 'strong_frogfolk' : 'frogfolk';
+  return encounterStage(encounter, 'swamp', stats);
+});
 
 const STAGE_OVERRIDES: Partial<Record<number, Partial<Record<number, StageOverride>>>> = {
   1: {
@@ -77,7 +103,11 @@ const STAGE_OVERRIDES: Partial<Record<number, Partial<Record<number, StageOverri
     [chapterTwoBossStageIndex]: { ...chapterTwoStage('temple_boss', templeBossStats), boss: chapterTwoBoss },
   },
   3: {
-    14: { enemy: { nameKey: 'campaign.enemies.frog_emperor' } },
+    ...swampStages,
+    [chapterThreeBossStageIndex]: {
+      ...encounterStage('frog_emperor', 'swamp_boss_arena', swampBossStats),
+      boss: chapterThreeBoss,
+    },
   },
 };
 
@@ -148,6 +178,11 @@ export function findCampaignBossStage(chapterIndex: number): CampaignStage | nul
 export function getCampaignStageStoryItems({ chapterIndex, stageIndex }: CampaignStage) {
   const items = findCampaignBossStage(chapterIndex)?.boss?.storyItems ?? [];
   return items.filter((item) => item.sourceStageIndex === stageIndex);
+}
+
+export function hasClearedCampaignStage(progress: CampaignProgress, chapterIndex: number, stageIndex: number): boolean {
+  return progress.chapterIndex > chapterIndex ||
+    (progress.chapterIndex === chapterIndex && progress.stagesCleared > stageIndex);
 }
 
 export function campaignStageCount(chapterIndex: number): number {

@@ -8,6 +8,7 @@ import {
   findCampaignStage,
   getCampaignStageStoryItems,
 } from '@/domain/catalog/campaign';
+import { CAMPAIGN_STORY_FRAGMENTS, CAMPAIGN_STORY_PAINTINGS } from '@/domain/catalog/storyFragments';
 import type {
   CampaignBattleRewards,
   CampaignBattleState,
@@ -91,13 +92,15 @@ export function BattleSummaryPanel({
 
   const outcome = battle.outcome;
   const hasBoss = Boolean(battle.boss);
+  const isChapterOne = battle.chapterIndex === 1;
   const isChapterTwo = battle.chapterIndex === 2;
+  const isChapterThree = battle.chapterIndex === 3;
   const chapterStageCount = campaignStageCount(battle.chapterIndex) || CHAPTER_1_STAGE_COUNT;
   const isChapterFinalStage = battle.stageIndex === chapterStageCount - 1;
-  const unlockedFragmentChapter =
-    isChapterFinalStage && battle.chapterIndex >= 1 && battle.chapterIndex <= 3
-      ? battle.chapterIndex
-      : null;
+  const unlockedFragment = !isDemo && hasBoss && outcome === 'victory' && summary?.settlement === 'confirmed' &&
+    summary.outcome === 'victory' && summary.stageId === battle.stageId && summary.playerId === battle.playerId
+    ? CAMPAIGN_STORY_FRAGMENTS.find(({ chapterIndex }) => chapterIndex === battle.chapterIndex)
+    : undefined;
   const nextStageIdx = battle.stageIndex + 1;
   const stage = findCampaignStage(battle.chapterIndex, battle.stageIndex);
   const ch2MapSource =
@@ -136,7 +139,7 @@ export function BattleSummaryPanel({
   };
 
   const getBossChronicle = (): string | null => {
-    if (!battle.boss || isChapterTwo) {
+    if (!battle.boss || !isChapterOne) {
       return null;
     }
     if (usedRelicCount >= 2) {
@@ -227,7 +230,7 @@ export function BattleSummaryPanel({
   }
 
   if (outcome === 'defeat') {
-    const diagnosis = isChapterTwo ? null : getDefeatDiagnosis();
+    const diagnosis = isChapterTwo || isChapterThree ? null : getDefeatDiagnosis();
     const boss = battle.boss;
     const bossPhaseNum = boss?.phase ?? 1;
     const shieldCountered = boss && !boss.mechanic ? !boss.shieldActive : false;
@@ -253,7 +256,7 @@ export function BattleSummaryPanel({
                 </AppText>
               </View>
               <AppText variant="title" color={colors.ivory}>
-                {hasBoss && !isChapterTwo
+                {hasBoss && isChapterOne
                   ? t('campaign.boss.summary.bossDefeatTitle')
                   : t('campaign.boss.summary.stageDefeatTitle', { stage: String(stageNumber) })}
               </AppText>
@@ -300,7 +303,7 @@ export function BattleSummaryPanel({
         </View>
 
         {/* Boss Mechanic Autopsy Checklist */}
-        {boss && !isChapterTwo ? (
+        {boss && isChapterOne ? (
           <View style={styles.autopsyGrid}>
             <View
               style={[
@@ -422,13 +425,13 @@ export function BattleSummaryPanel({
             <View style={styles.badgeWrapVictory}>
               <AppText variant="label" color={colors.ink}>
                 🏆{' '}
-                {hasBoss && !isChapterTwo
+                {hasBoss && isChapterOne
                   ? t('campaign.boss.summary.bossVictoryBadge')
                   : t('campaign.boss.summary.stageVictoryBadge', { stage: String(stageNumber) })}
               </AppText>
             </View>
             <AppText variant="title" color={colors.goldBright}>
-              {isChapterTwo
+              {isChapterTwo || isChapterThree
                 ? t('campaign.result.victory')
                 : hasBoss
                   ? t('campaign.boss.summary.bossVictoryTitle')
@@ -449,7 +452,7 @@ export function BattleSummaryPanel({
             {battle.turn}
           </AppText>
         </View>
-        {hasBoss && !isChapterTwo ? (
+        {hasBoss && isChapterOne ? (
           <View style={styles.metricTile}>
             <AppText variant="caption" color={colors.parchmentDim}>
               {t('campaign.boss.summary.statRelicsUsed')}
@@ -502,7 +505,6 @@ export function BattleSummaryPanel({
         </View>
       ) : null}
 
-      {/* Unlocked Story Fragment */}
       {isChapterTwo ? (
         <View style={styles.storyFragmentBox}>
           <AppText variant="label" color={colors.gold}>
@@ -515,59 +517,53 @@ export function BattleSummaryPanel({
             “{t(`campaign.chapterTwoRoad.stages.s${stageNumber}.story`)}”
           </AppText>
         </View>
-      ) : (
+      ) : !isChapterThree ? (
         <View style={styles.storyFragmentBox}>
           <AppText variant="label" color={colors.gold}>
-            {t('campaign.boss.summary.storyUnlockedHeader')}
+            {t('campaign.boss.summary.stageStoryHeader')}
           </AppText>
           <AppText variant="caption" color={colors.parchment} style={styles.italicCopy}>
             “{getVictoryStoryFragment()}”
           </AppText>
         </View>
-      )}
+      ) : null}
 
       {/* Painting Fragment Reclaimed on Chapter 1-3 Boss Defeat */}
-      {!isSettlementPending && !isSettlementUnconfirmed && unlockedFragmentChapter !== null ? (
+      {unlockedFragment ? (
         <View style={styles.earnedRelicCard}>
           <AppText variant="label" color={colors.goldBright}>
             {t('campaign.painting.unlockToastTitle', {
-              index: String(unlockedFragmentChapter),
+              index: String(unlockedFragment.chapterIndex),
             })}
           </AppText>
           <AppText variant="caption" color={colors.parchment}>
             {t('campaign.painting.unlockToastBody', {
-              index: String(unlockedFragmentChapter),
+              index: String(unlockedFragment.chapterIndex),
             })}
           </AppText>
           <View style={styles.paintingPreviewFrame}>
             <Image
-              source={
-                unlockedFragmentChapter === 1
-                  ? PAINTING_ASSETS.afterBoss1
-                  : unlockedFragmentChapter === 2
-                    ? PAINTING_ASSETS.afterBoss12
-                    : PAINTING_ASSETS.afterBoss123
-              }
+              source={PAINTING_ASSETS[CAMPAIGN_STORY_PAINTINGS[unlockedFragment.chapterIndex]]}
               resizeMode="contain"
               style={[styles.paintingPreviewImg, WEB_PIXEL_STYLE]}
             />
           </View>
           <AppText variant="heading" color={colors.ivory}>
-            {t(`campaign.painting.fragments.f${unlockedFragmentChapter}.title`)}
+            {t(`${unlockedFragment.localeKey}.title`)}
           </AppText>
           <AppText variant="caption" color={colors.gold}>
-            {t(`campaign.painting.fragments.f${unlockedFragmentChapter}.boss`)}
+            {t(`${unlockedFragment.localeKey}.boss`)}
           </AppText>
           <AppText variant="caption" color={colors.parchment}>
-            {t(`campaign.painting.fragments.f${unlockedFragmentChapter}.story`)}
+            {t(`${unlockedFragment.localeKey}.story`)}
           </AppText>
           <AppText variant="caption" color={colors.goldBright} style={styles.italicCopy}>
             {t('campaign.painting.lastWordsLabel')}:{' '}
-            {t(`campaign.painting.fragments.f${unlockedFragmentChapter}.lastWords`)}
+            {t(`${unlockedFragment.localeKey}.lastWords`)}
           </AppText>
           <AppText variant="caption" color="#FFB4A8">
             {t('campaign.painting.traceLabel')}:{' '}
-            {t(`campaign.painting.fragments.f${unlockedFragmentChapter}.trace`)}
+            {t(`${unlockedFragment.localeKey}.trace`)}
           </AppText>
         </View>
       ) : null}
@@ -644,7 +640,7 @@ export function BattleSummaryPanel({
           <AppText variant="caption" color={colors.parchmentDim}>
             {t('campaign.boss.summary.demoRewardsTag')}
           </AppText>
-          {hasBoss && !isChapterTwo ? (
+          {hasBoss && isChapterOne ? (
             <AppText variant="caption" color={colors.gold}>
               {t('campaign.boss.summary.balanceProof')}
             </AppText>
@@ -682,7 +678,7 @@ export function BattleSummaryPanel({
               </View>
             ) : null}
           </View>
-          {hasBoss && !isChapterTwo ? (
+          {hasBoss && isChapterOne ? (
             <AppText variant="caption" color={colors.parchmentDim}>
               {t('campaign.boss.summary.balanceProof')}
             </AppText>
@@ -702,7 +698,8 @@ export function BattleSummaryPanel({
             tone={demoDropPending ? 'primary' : 'secondary'}
             label={
               demoItemAlreadyOwned
-                ? t('campaign.boss.combat.ownedRelicBtn', { name: stageStoryDrop.name })
+                ? t(isChapterThree ? 'campaign.chapterThree.charm.collected' : 'campaign.boss.combat.ownedRelicBtn',
+                  { name: stageStoryDrop.name })
                 : t('campaign.boss.combat.pickupRelicBtn', {
                     icon: stageStoryDrop.icon === 'scroll' ? '📜' : '🎒',
                     name: stageStoryDrop.name,

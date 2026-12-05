@@ -14,7 +14,10 @@ export const saveCharacter = async (character) => {
 };
 export const upsertCharacterSkill = async () => state.calls.push('skill');
 export const getInventory = async () => {
-  if (state.failRefresh && state.calls.includes('progress')) throw new Error('Simulated inventory refresh failure');
+  if (state.calls.includes('progress')) {
+    await state.beforeInventoryRefresh?.();
+    if (state.failRefresh) throw new Error('Simulated inventory refresh failure');
+  }
   return state.inventory;
 };
 export const listItems = async () => [];

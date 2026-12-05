@@ -1,4 +1,4 @@
-import { CHAPTER_ONE_BOSS_STAGE } from '@/domain/catalog/campaign';
+import { CHAPTER_ONE_BOSS_STAGE, hasClearedCampaignStage } from '@/domain/catalog/campaign';
 import { DomainError } from '@/domain/errors';
 import type {
   CampaignBattleState,
@@ -12,7 +12,7 @@ import type {
 } from '@/domain/types';
 
 function isEntryRequired(config: CampaignBossConfig, item: CampaignStoryItem): boolean {
-  return config.mechanic === 'poison-quicksand' ? item.effect === 'unlock-entry' : config.requiresStoryItems;
+  return config.mechanic ? item.effect === 'unlock-entry' : config.requiresStoryItems;
 }
 
 export function getCampaignBossPreparation(
@@ -23,9 +23,7 @@ export function getCampaignBossPreparation(
   if (!config) throw new DomainError('campaign_missing');
   const items = config.storyItems.map((item) => ({
     ...item,
-    owned:
-      progress.chapterIndex > stage.chapterIndex ||
-      (progress.chapterIndex === stage.chapterIndex && progress.stagesCleared > item.sourceStageIndex),
+    owned: hasClearedCampaignStage(progress, stage.chapterIndex, item.sourceStageIndex),
   }));
   const requiredItems = items.filter((item) => isEntryRequired(config, item));
   return {
@@ -57,6 +55,12 @@ export function createCampaignBossState(
       phaseCounterattacks: 0, poison: null, quicksand: null,
     };
   }
+  if (config.mechanic === 'slime-poison') {
+    return {
+      config, mechanic: config.mechanic, phase: 1, shieldActive: false, enrage: 'inactive', items,
+      phaseCounterattacks: 0, poison: null, slime: null,
+    };
+  }
   return { config, phase: 1, shieldActive: true, enrage: 'inactive', items };
 }
 
@@ -66,7 +70,7 @@ function itemRejection(boss: CampaignBossState, item: CampaignStoryItemState) {
   if (item.used) return 'story_item_already_used';
   if (item.effect === 'break-shield' && !boss.shieldActive) return 'shield_inactive';
   if (item.effect === 'suppress-enrage' && boss.enrage !== 'active') return 'enrage_inactive';
-  if (item.effect === 'cleanse-poison' && !(boss.mechanic === 'poison-quicksand' && boss.poison)) {
+  if (item.effect === 'cleanse-poison' && !(boss.mechanic && boss.poison)) {
     return 'poison_inactive';
   }
   return null;
@@ -100,7 +104,7 @@ export function activateCampaignStoryItem(state: CampaignBattleState, itemId: st
         events: [...events, { type: 'enrage-suppressed', turn }],
       };
     case 'cleanse-poison':
-      if (boss.mechanic !== 'poison-quicksand') throw new DomainError('story_item_invalid');
+      if (!boss.mechanic) throw new DomainError('story_item_invalid');
       return {
         ...state, boss: { ...boss, items, poison: null },
         events: [...events, { type: 'poison-cleansed', itemId, turn }],
@@ -113,10 +117,21 @@ export function activateCampaignStoryItem(state: CampaignBattleState, itemId: st
 export function advanceCampaignBossPhase(state: CampaignBattleState): CampaignBattleState {
   const { boss, enemy, turn } = state;
   if (!boss || boss.phase === 2) return state;
-  const threshold = boss.mechanic === 'poison-quicksand' ? boss.config.phaseChangeHpPercent : boss.config.enrageHpPercent;
+  const threshold = boss.mechanic ? boss.config.phaseChangeHpPercent : boss.config.enrageHpPercent;
   if (enemy.hp * 100 > enemy.maxHp * threshold) return state;
 
   const phaseChanged = { type: 'phase-changed', phase: 2, turn } as const;
+  if (boss.mechanic === 'slime-poison') {
+    return {
+      ...state,
+      boss: { ...boss, phase: 2, phaseCounterattacks: 0, slime: null },
+      events: [
+        ...state.events,
+        phaseChanged,
+        ...(boss.slime ? [{ type: 'slime-cleared', cause: 'phase-change', turn } as const] : []),
+      ],
+    };
+  }
   if (boss.mechanic === 'poison-quicksand') {
     return {
       ...state,
@@ -137,31 +152,41 @@ export function advanceCampaignBossPhase(state: CampaignBattleState): CampaignBa
 
 export function applyCampaignBossCounterattack(state: CampaignBattleState): CampaignBattleState {
   const { boss, turn } = state;
-  if (boss?.mechanic !== 'poison-quicksand') return state;
+  if (!boss?.mechanic) return state;
 
   const phaseCounterattacks = boss.phaseCounterattacks + 1;
-  const nextBoss = { ...boss, phaseCounterattacks };
-  if (boss.phase === 1 && phaseCounterattacks % boss.config.poison.everyCounterattacks === 0) {
+  const poisonPhase = boss.mechanic === 'slime-poison' ? 2 : 1;
+  if (boss.phase === poisonPhase && phaseCounterattacks % boss.config.poison.everyCounterattacks === 0) {
     const { damagePerTurn, durationTurns } = boss.config.poison;
     const poison = { damagePerTurn, turnsRemaining: durationTurns };
+    const vfx = boss.mechanic === 'slime-poison' ? 'poison_gem' : 'venom_droplet';
     return {
-      ...state, boss: { ...nextBoss, poison },
-      events: [...state.events, { type: 'poison-applied', poison, vfx: 'venom_droplet', turn }],
+      ...state, boss: { ...boss, phaseCounterattacks, poison },
+      events: [...state.events, { type: 'poison-applied', poison, vfx, turn }],
     };
   }
-  if (boss.phase === 2 && phaseCounterattacks % boss.config.quicksand.everyCounterattacks === 0) {
+  if (boss.mechanic === 'poison-quicksand' && boss.phase === 2 &&
+    phaseCounterattacks % boss.config.quicksand.everyCounterattacks === 0) {
     const quicksand = { skillPenaltyPercent: boss.config.quicksand.skillPenaltyPercent };
     return {
-      ...state, boss: { ...nextBoss, quicksand },
+      ...state, boss: { ...boss, phaseCounterattacks, quicksand },
       events: [...state.events, { type: 'quicksand-applied', quicksand, vfx: 'quicksand_pool', turn }],
     };
   }
-  return { ...state, boss: nextBoss };
+  if (boss.mechanic === 'slime-poison' && boss.phase === 1 &&
+    phaseCounterattacks % boss.config.slime.everyCounterattacks === 0) {
+    const slime = { attackPenaltyPercent: boss.config.slime.attackPenaltyPercent };
+    return {
+      ...state, boss: { ...boss, phaseCounterattacks, slime },
+      events: [...state.events, { type: 'slime-applied', slime, vfx: 'slime_ball', lingeringVfx: 'slime_puddle', turn }],
+    };
+  }
+  return { ...state, boss: { ...boss, phaseCounterattacks } };
 }
 
 export function tickCampaignPoison(state: CampaignBattleState): CampaignBattleState {
   const { boss, player, turn } = state;
-  if (boss?.mechanic !== 'poison-quicksand' || !boss.poison) return state;
+  if (!boss?.mechanic || !boss.poison) return state;
   const damage = Math.min(player.hp, boss.poison.damagePerTurn);
   const turnsRemaining = boss.poison.turnsRemaining - 1;
   return {
@@ -180,6 +205,18 @@ export function applyCampaignSkillPenalty(state: CampaignBattleState, hit: numbe
     ...state,
     boss: { ...boss, quicksand: null },
     events: [...state.events, { type: 'quicksand-consumed', damagePrevented: hit - damage, turn }],
+  };
+  return { state: next, hit: damage };
+}
+
+export function applyCampaignAttackPenalty(state: CampaignBattleState, hit: number) {
+  const { boss, turn } = state;
+  if (boss?.mechanic !== 'slime-poison' || !boss.slime) return { state, hit };
+  const damage = Math.max(1, Math.floor(hit * (100 - boss.slime.attackPenaltyPercent) / 100));
+  const next: CampaignBattleState = {
+    ...state,
+    boss: { ...boss, slime: null },
+    events: [...state.events, { type: 'slime-consumed', damagePrevented: hit - damage, turn }],
   };
   return { state: next, hit: damage };
 }

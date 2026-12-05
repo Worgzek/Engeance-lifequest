@@ -9,6 +9,7 @@ import { campaignStageCount, findCampaignStage } from '@/domain/catalog/campaign
 import {
   activateCampaignStoryItem,
   advanceCampaignBossPhase,
+  applyCampaignAttackPenalty,
   applyCampaignBossCounterattack,
   applyCampaignSkillPenalty,
   createCampaignBossState,
@@ -286,6 +287,7 @@ export function resolveCampaignAction(
     ({ state, hit } = applyCampaignSkillPenalty(state, hit));
   } else if (action === 'attack') {
     hit = damageRoll(state.player.attack, state.enemy.defense, variance);
+    ({ state, hit } = applyCampaignAttackPenalty(state, hit));
   } else {
     throw new DomainError('campaign_action_invalid');
   }

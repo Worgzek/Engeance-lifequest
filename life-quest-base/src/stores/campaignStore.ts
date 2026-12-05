@@ -13,14 +13,12 @@ interface CampaignStore {
   lastRewards: CampaignBattleRewards | null;
   summary: CampaignBattleSummary | null;
   actionInFlight: boolean;
-  demoUnlockedFragments: readonly number[];
   setProgress: (progress: CampaignProgress | null) => void;
   setBattle: (battle: CampaignBattleState | null) => void;
   beginAction: () => boolean;
   endAction: () => void;
   setSummary: (summary: CampaignBattleSummary) => void;
   publishBattle: (battle: CampaignBattleState | null, summary: CampaignBattleSummary | null, progress?: CampaignProgress) => void;
-  unlockDemoFragment: (chapterIndex: number) => void;
 }
 
 export const useCampaignStore = create<CampaignStore>((set, get) => ({
@@ -29,11 +27,10 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
   lastRewards: null,
   summary: null,
   actionInFlight: false,
-  demoUnlockedFragments: [],
   setProgress: (progress) => set((state) => {
     const owner = state.battle?.playerId ?? state.summary?.playerId;
     if (owner && owner !== progress?.playerId) {
-      return { progress, battle: null, summary: null, lastRewards: null, demoUnlockedFragments: [] };
+      return { progress, battle: null, summary: null, lastRewards: null };
     }
     return { progress };
   }),
@@ -51,9 +48,4 @@ export const useCampaignStore = create<CampaignStore>((set, get) => ({
     progress: progress ?? state.progress,
     lastRewards: summary?.rewards ?? null,
   })),
-  unlockDemoFragment: (chapterIndex) => set((state) => (
-    state.demoUnlockedFragments.includes(chapterIndex)
-      ? state
-      : { demoUnlockedFragments: [...state.demoUnlockedFragments, chapterIndex] }
-  )),
 }));
