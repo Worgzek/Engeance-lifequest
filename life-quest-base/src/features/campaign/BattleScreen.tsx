@@ -145,7 +145,6 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
 
   // Unified visual overlay state driven by CampaignBattleState.events (for both real & demo modes)
   const [localTransitioning, setLocalTransitioning] = useState(false);
-  const [localComboCount, setLocalComboCount] = useState(0);
   const [holdPhaseOne, setHoldPhaseOne] = useState(false);
   const [heldPlayerHp, setHeldPlayerHp] = useState<number | null>(null);
   const [localHeroAnim, setLocalHeroAnim] = useState<KnightAnimationKey>('idle');
@@ -201,7 +200,6 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       setDeferResultOverlay(false);
       setShowBossGate(hasBoss && chapterIndex === 1 && initialEventsCount <= 1);
       setLocalTransitioning(false);
-      setLocalComboCount(0);
       setHoldPhaseOne(false);
       setHeldPlayerHp(null);
       setLocalHeroAnim('idle');
@@ -358,13 +356,8 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     );
   }
 
-  const fallbackSkills =
-    (activeModeDemo || activeBattle.chapterIndex === 2 || activeBattle.chapterIndex === 3) &&
-    equippedActiveIds.length === 0
-      ? ['power_strike']
-      : [];
   const skillList: readonly string[] =
-    equippedActiveIds.length > 0 ? equippedActiveIds : fallbackSkills;
+    equippedActiveIds.length > 0 ? equippedActiveIds : ['power_strike'];
   const activeSkillId =
     selectedSkillId && skillList.includes(selectedSkillId)
       ? selectedSkillId
@@ -476,12 +469,11 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     nextBattle: CampaignBattleState,
     request: CampaignActionRequest,
     strikeHoldMs: number,
-    isComboHeavy = false,
     startedAtMs = Date.now(),
   ) => {
     const isRun = request.type === 'run';
     const isUseItem = request.type === 'use-item';
-    const isRealHeavy = isUseItem || request.type === 'skill' || isComboHeavy;
+    const isRealHeavy = isUseItem || request.type === 'skill';
     const elapsedMs = Math.max(0, Date.now() - startedAtMs);
     const impactDelay = isRun ? 60 : Math.max(0, 420 - elapsedMs);
     const returnStartMs = isRun ? 60 : Math.max(impactDelay + 140, 260 + strikeHoldMs - elapsedMs);
@@ -803,16 +795,12 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
     const startedAtMs = Date.now();
     const isRun = request.type === 'run';
     const isUseItem = request.type === 'use-item';
-    const isComboHeavy = request.type === 'attack' && localComboCount >= 2;
-    const isHeavy = isUseItem || request.type === 'skill' || isComboHeavy;
+    const isHeavy = isUseItem || request.type === 'skill';
     const holdMs = isHeavy ? 760 : 480;
 
     if (!isRun) {
       if (!hasBoss) {
         setVisualCultistAlive(cultistAlive);
-      }
-      if (request.type === 'attack') {
-        setLocalComboCount(isComboHeavy ? 0 : localComboCount + 1);
       }
       setPlayerStrikeHoldMs(holdMs);
       setPlayerAdvancing(true);
@@ -849,7 +837,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
           adventureBonus(skills),
         );
         setDemoBattle(nextDemo);
-        playResolvedTurnAnimation(demoBattle, nextDemo, request, holdMs, isComboHeavy, startedAtMs);
+        playResolvedTurnAnimation(demoBattle, nextDemo, request, holdMs, startedAtMs);
       } catch (err) {
         clearTimers();
         setVisualCultistAlive(null);
@@ -879,7 +867,7 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
       setError(mapRejectionMessage(result.reason, t));
       return;
     }
-    playResolvedTurnAnimation(prevBattle, result.battle, request, holdMs, isComboHeavy, startedAtMs);
+    playResolvedTurnAnimation(prevBattle, result.battle, request, holdMs, startedAtMs);
   };
 
   const act = (action: CampaignAction, skillId?: string) => {
@@ -1210,12 +1198,8 @@ function AccountBattleScreen({ accountId }: { accountId: string | undefined }) {
             <View style={styles.primaryActionsRow}>
               <View style={styles.actionFlex}>
                 <Button
-                  tone={localComboCount >= 2 ? 'primary' : 'secondary'}
-                  label={
-                    localComboCount >= 2
-                      ? t('campaign.boss.combat.heavyComboBtn')
-                      : `${t('campaign.actions.attack')} (${localComboCount}/2)`
-                  }
+                  tone="secondary"
+                  label={t('campaign.actions.attack')}
                   onPress={() => act('attack')}
                   disabled={inputLocked}
                 />

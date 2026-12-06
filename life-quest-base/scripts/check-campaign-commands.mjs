@@ -71,7 +71,7 @@ const makeFragile = (battle) => store.setBattle({ ...battle, player: { ...battle
 Math.random = () => 0.5;
 const starting = await reset();
 useSkillStore.getState().setEquippedActiveIds([]);
-assert.deepEqual(await submitCampaignAction({type:'skill'}), {accepted:false, reason:'skill_equip_invalid'});
+assert.deepEqual(await submitCampaignAction({type:'skill', skillId:'random'}), {accepted:false, reason:'skill_equip_invalid'});
 useSkillStore.getState().setEquippedActiveIds(['power_strike']);
 assert.deepEqual(await submitCampaignAction({type:'skill', skillId:'random'}), {accepted:false, reason:'skill_equip_invalid'});
 assert.strictEqual(useCampaignStore.getState().battle, starting);
@@ -81,6 +81,13 @@ assert.equal((await first).battle.boss.shieldActive, false);
 assert.deepEqual(await submitCampaignAction({type:'use-item', itemId:starting.boss.items[0].id}), {accepted:false, reason:'story_item_already_used'});
 await performCampaignAction('skill', 'power_strike');
 assert.deepEqual(state.calls, []);
+
+const ch1Fallback = await reset(0, 1);
+useSkillStore.getState().setEquippedActiveIds([]);
+const ch1FallbackRes = await submitCampaignAction({ type: 'skill' });
+assert.equal(ch1FallbackRes.accepted, true);
+assert.equal(ch1FallbackRes.battle.player.mp, ch1Fallback.player.mp - CAMPAIGN_SKILL_MP_COST);
+useSkillStore.getState().setEquippedActiveIds(['power_strike']);
 
 const winBattle = await reset();
 makeKillable(winBattle);
