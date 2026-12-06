@@ -185,6 +185,72 @@ The Story tab is a separate loop from IRL Main Story quests. It has five chapter
 
 Each battle is turn-based. The player chooses Attack, Skill, or Run. Attack deals physical damage. Skill spends MP for a stronger class strike. Run may flee based on agility; a failed run lets the enemy strike. Effective attributes and equipped gear feed player combat stats. Victory grants a small amount of experience and gold, and may drop an unowned catalog item. Defeat subtracts a fixed gold cost (never below zero). Fleeing changes nothing in the save. Daily and weekly quests remain the main experience source.
 
+### Chapter 1 Boss
+
+The fifth stage uses a two-phase Boss with shield and enrage counters. Attack, Skill, and Run use the existing combat rules. Existing equipment still affects combat through effective attributes. A lethal hit ends the battle before a phase change or retaliation.
+
+**Provisional settings.** The Boss starts shielded with 140 HP, 12 attack, and 8 defense. The shield halves Attack and Skill damage, rounded down to a minimum of 1. A surviving Boss at 50% HP or less enters phase 2, drops any remaining shield, and gains 5 attack.
+
+Saved clears of stages 2 and 4 grant the shield and enrage counters, respectively. Entry allows missing items. Breaking the shield requires an active shield. Suppressing enrage requires active enrage and removes its attack bonus for the rest of the fight. Each successful use spends a turn, allows retaliation, and is limited to once per attempt. Items remain owned after use. Rejected actions leave HP, MP, and the turn count unchanged.
+
+The finale keeps its existing rewards. Victory grants 7 EXP, 3 base gold, and a 15% chance of unowned equipment when an eligible item exists. Adventure passives can add victory gold. Defeat deducts up to 18 gold, capped by the current balance. Escape leaves campaign progress and rewards unchanged. Real-life quests retain their existing EXP and gold rules.
+
+### Chapter 2 Desert and Ancient Temple
+
+| Stage | Encounter | HP | ATK | DEF |
+| --- | --- | ---: | ---: | ---: |
+| 1 | Mummy | 74 | 13 | 7 |
+| 2 | Mummy | 80 | 14 | 8 |
+| 3 | Scorpion | 78 | 15 | 7 |
+| 4 | Mummy | 88 | 14 | 9 |
+| 5 | Elite Scorpion | 100 | 17 | 8 |
+| 6 | Mummy | 98 | 15 | 9 |
+| 7 | Scorpion | 96 | 16 | 8 |
+| 8 | Scorpion | 104 | 17 | 9 |
+| 9 | Temple Guardian Mummy | 120 | 18 | 10 |
+| 10 | Ancient Temple Boss | 180 | 18 | 10 |
+
+Stages 1–9 take place in the Desert. Stage 10 takes place in the Ancient Temple. Confirmed clears of
+stages 5 and 9 grant the Leather Pouch and Golden Key, respectively. Ownership comes from saved
+progress, including existing saves that already passed the source stages. The Golden Key permits
+entry and stays owned. The Leather Pouch clears active Poison once per battle, spends a turn,
+and allows retaliation.
+
+- Phase 1 applies Poison on every third counterattack that the player survives. Poison deals 3 HP
+  on each of the next two continuing turns, before retaliation. A failed Run counts. The antidote
+  clears Poison before its tick, and an existing Poison can finish ticking after the phase change.
+- At 50% HP or less, a surviving Boss enters phase 2. That action's retaliation is the first in
+  phase 2. Every second counterattack that the player survives applies or refreshes one Quicksand
+  charge. The next valid Skill deals 75% of its rolled damage, rounded down to a minimum of 1.
+  Normal Attacks and rejected Skills leave the charge in place.
+- A killing player hit or successful Run ends the battle before further ticks or counterattacks.
+  Victory advances the cursor, and stage 10 opens Chapter 3. Defeat keeps the cursor and applies
+  the existing gold loss. Escape leaves the save unchanged.
+
+### Chapter 3 The Swamp
+
+Frogfolk occupy stages 1–4 and 6–9. A Swamp Tree guards stages 5 and 10. Stronger Frogfolk fight
+at stages 11–14. The Frog Emperor has 220 HP, 20 ATK and 12 DEF and fights in his own arena at stage 15.
+
+- Phase 1 applies or refreshes one Slime charge after every second counterattack the player survives.
+  The next valid normal Attack deals 75% of its rolled damage, rounded down to at least 1.
+  Skills leave Slime in place.
+- At 50% HP or below, a surviving Emperor transforms and clears Slime. The immediate retaliation
+  counts as the first counterattack of phase 2. Every third surviving phase 2 counterattack applies
+  Poison, which deals 4 HP before retaliation on each of the next two continuing turns.
+- A confirmed stage 10 clear grants the Swamp Charm. It spends one turn to remove active Poison
+  before the tick. It is optional for entry and usable once per attempt. Ownership survives reloads
+  and is inherited from existing saves already past stage 10.
+- Poison can defeat the player. A killing player hit or successful Run ends the battle immediately.
+  Confirmed victory over the Frog Emperor opens Chapter 4.
+
+### Story fragments
+
+Confirmed Boss clears in Chapters 1–3 reveal The Keeper of the Keys, The One Who Traded a Name,
+and The Borrowed Crown, respectively. The gallery reads saved campaign progress, so older saves
+inherit the fragments they have earned. Practice, lost battles, and failed or pending settlements
+grant no fragments. See the [Chapter 3 handoff](CHAPTER_3_BACKEND_HANDOFF.md) for tuning and asset mappings.
+
 ## What the rules refuse
 
 - Negative experience, gold, or attributes

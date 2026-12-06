@@ -277,6 +277,109 @@ export type CampaignAction = (typeof CAMPAIGN_ACTIONS)[number];
 export const CAMPAIGN_BATTLE_OUTCOMES = ['ongoing', 'victory', 'defeat', 'fled'] as const;
 export type CampaignBattleOutcome = (typeof CAMPAIGN_BATTLE_OUTCOMES)[number];
 
+export type CampaignStoryItemEffect = 'break-shield' | 'suppress-enrage' | 'cleanse-poison' | 'unlock-entry';
+
+export interface CampaignStoryItem {
+  id: string;
+  sourceStageIndex: number;
+  effect: CampaignStoryItemEffect;
+}
+
+interface CampaignBossConfigBase {
+  storyItems: readonly CampaignStoryItem[];
+}
+
+export interface CampaignShieldBossConfig extends CampaignBossConfigBase {
+  mechanic?: never;
+  enrageHpPercent: number;
+  enrageAttackBonus: number;
+  shieldDamagePercent: number;
+  requiresStoryItems: boolean;
+}
+
+export interface CampaignTempleBossConfig extends CampaignBossConfigBase {
+  mechanic: 'poison-quicksand';
+  phaseChangeHpPercent: number;
+  poison: { everyCounterattacks: number; damagePerTurn: number; durationTurns: number };
+  quicksand: { everyCounterattacks: number; skillPenaltyPercent: number };
+}
+
+export interface CampaignSwampBossConfig extends CampaignBossConfigBase {
+  mechanic: 'slime-poison';
+  phaseChangeHpPercent: number;
+  poison: CampaignTempleBossConfig['poison'];
+  slime: { everyCounterattacks: number; attackPenaltyPercent: number };
+}
+
+export type CampaignBossConfig = CampaignShieldBossConfig | CampaignTempleBossConfig | CampaignSwampBossConfig;
+
+export interface CampaignStoryItemState extends CampaignStoryItem {
+  owned: boolean;
+  used: boolean;
+}
+
+export interface CampaignPoisonState {
+  turnsRemaining: number;
+  damagePerTurn: number;
+}
+
+export interface CampaignQuicksandState {
+  skillPenaltyPercent: number;
+}
+
+export interface CampaignSlimeState {
+  attackPenaltyPercent: number;
+}
+
+interface CampaignBossStateBase {
+  phase: 1 | 2;
+  shieldActive: boolean;
+  enrage: 'inactive' | 'active' | 'suppressed';
+  items: readonly CampaignStoryItemState[];
+}
+
+export type CampaignBossState = CampaignBossStateBase & (
+  | { mechanic?: never; config: CampaignShieldBossConfig }
+  | {
+      mechanic: 'poison-quicksand';
+      config: CampaignTempleBossConfig;
+      phaseCounterattacks: number;
+      poison: CampaignPoisonState | null;
+      quicksand: CampaignQuicksandState | null;
+    }
+  | {
+      mechanic: 'slime-poison';
+      config: CampaignSwampBossConfig;
+      phaseCounterattacks: number;
+      poison: CampaignPoisonState | null;
+      slime: CampaignSlimeState | null;
+    }
+);
+
+export type CampaignActionRequest =
+  | { type: 'attack' | 'run' }
+  | { type: 'skill'; skillId?: string }
+  | { type: 'use-item'; itemId: string };
+
+export type CampaignCombatEvent = { turn: number } & (
+  | { type: 'battle-start' | 'run-failed' }
+  | { type: 'player-hit'; skillId: string | null; damage: number; shieldAbsorbed: number }
+  | { type: 'enemy-hit'; damage: number }
+  | { type: 'phase-changed'; phase: 2 }
+  | { type: 'shield-broken'; cause: 'item' | 'phase-change' }
+  | { type: 'story-item-used'; itemId: string; effect: CampaignStoryItemEffect }
+  | { type: 'enrage-suppressed' }
+  | { type: 'poison-applied'; poison: CampaignPoisonState; vfx: 'venom_droplet' | 'poison_gem' }
+  | { type: 'poison-tick'; damage: number; turnsRemaining: number }
+  | { type: 'poison-cleansed'; itemId: string }
+  | { type: 'quicksand-applied'; quicksand: CampaignQuicksandState; vfx: 'quicksand_pool' }
+  | { type: 'quicksand-consumed'; damagePrevented: number }
+  | { type: 'slime-applied'; slime: CampaignSlimeState; vfx: 'slime_ball'; lingeringVfx: 'slime_puddle' }
+  | { type: 'slime-consumed'; damagePrevented: number }
+  | { type: 'slime-cleared'; cause: 'phase-change' }
+  | { type: 'battle-ended'; outcome: Exclude<CampaignBattleOutcome, 'ongoing'> }
+);
+
 export interface CampaignEnemy {
   nameKey: string;
   maxHp: number;
@@ -289,6 +392,10 @@ export interface CampaignStage {
   chapterIndex: number;
   stageIndex: number;
   enemy: CampaignEnemy;
+  boss?: CampaignBossConfig;
+  mapKey?: 'desert' | 'ancient_temple' | 'swamp' | 'swamp_boss_arena';
+  encounterKey?: 'mummy' | 'scorpion' | 'elite_scorpion' | 'temple_guardian_mummy' | 'temple_boss'
+    | 'frogfolk' | 'tree_mini_boss' | 'strong_frogfolk' | 'frog_emperor';
   experienceReward: number;
   goldReward: number;
   defeatGoldLoss: number;
@@ -322,12 +429,15 @@ export interface CampaignCombatant {
 }
 
 export interface CampaignBattleState {
+  playerId: string;
   chapterIndex: number;
   stageIndex: number;
   stageId: string;
   player: CampaignCombatant;
   enemy: CampaignCombatant;
   outcome: CampaignBattleOutcome;
+  boss: CampaignBossState | null;
+  events: readonly CampaignCombatEvent[];
   log: readonly string[];
   turn: number;
 }
@@ -338,3 +448,24 @@ export interface CampaignBattleRewards {
   lootItemId: string | null;
   goldLost: number;
 }
+
+export type CampaignBattleSummary = {
+  playerId: string;
+  stageId: string;
+  outcome: 'victory' | 'defeat' | 'fled';
+  earnedStoryItemIds: readonly string[];
+} & (
+  | { settlement: 'pending' | 'unconfirmed'; rewards: null }
+  | { settlement: 'confirmed'; rewards: CampaignBattleRewards; refreshRequired: boolean }
+  | { settlement: 'not-required'; rewards: CampaignBattleRewards }
+);
+
+export const CAMPAIGN_ACTION_REJECTIONS = [
+  'battle_over', 'battle_busy', 'battle_stale', 'campaign_stage_mismatch', 'campaign_missing',
+  'campaign_unavailable', 'campaign_progress_invalid', 'campaign_action_invalid', 'skill_equip_invalid', 'not_enough_mp', 'story_item_invalid',
+  'story_item_not_owned', 'story_item_already_used', 'shield_inactive', 'enrage_inactive', 'poison_inactive',
+] as const;
+
+export type CampaignActionResult =
+  | { accepted: true; battle: CampaignBattleState; summary: CampaignBattleSummary | null }
+  | { accepted: false; reason: (typeof CAMPAIGN_ACTION_REJECTIONS)[number] };
