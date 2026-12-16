@@ -70,7 +70,6 @@ export interface BossCombatViewState {
   readonly floatingText: string | null;
   readonly floatingTone: 'blocked' | 'break' | 'crit' | 'enemy';
   readonly outcome: CampaignBattleState['outcome'];
-  readonly turn: number;
   readonly storyItems: readonly SpecialCounterItem[];
   readonly log: readonly string[];
 }

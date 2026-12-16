@@ -36,7 +36,8 @@ const {
   createCampaignBossState,
   getCampaignBossPreparation,
 } = await fromApp('src/domain/services/bossCombatService.ts');
-const { findCampaignBossStage, findCampaignStage, SWAMP_CHARM_ID } = await fromApp('src/domain/catalog/campaign.ts');
+const { CAMPAIGN_CHAPTERS, findCampaignBossStage, findCampaignStage, SWAMP_CHARM_ID } =
+  await fromApp('src/domain/catalog/campaign.ts');
 const { getCampaignStoryProgress } = await fromApp('src/domain/catalog/storyFragments.ts');
 const { CAMPAIGN_SKILL_MP_COST } = await fromApp('src/domain/rules.ts');
 const { resolveCampaignAction, startCampaignBattle: createBattle } = await fromApp('src/domain/services/combatService.ts');
@@ -71,7 +72,8 @@ const makeFragile = (battle) => store.setBattle({ ...battle, player: { ...battle
 Math.random = () => 0.5;
 const starting = await reset();
 useSkillStore.getState().setEquippedActiveIds([]);
-assert.deepEqual(await submitCampaignAction({type:'skill'}), {accepted:false, reason:'skill_equip_invalid'});
+assert.deepEqual(await submitCampaignAction({type:'skill', skillId:'arcane_bolt'}),
+  {accepted:false, reason:'skill_equip_invalid'});
 useSkillStore.getState().setEquippedActiveIds(['power_strike']);
 assert.deepEqual(await submitCampaignAction({type:'skill', skillId:'random'}), {accepted:false, reason:'skill_equip_invalid'});
 assert.strictEqual(useCampaignStore.getState().battle, starting);
@@ -270,7 +272,12 @@ for (let stage = 1; stage <= 5; stage += 1) {
   assert.equal(fight.outcome, 'victory');
   assert.equal(status().settlement, 'confirmed');
   earned.push(...status().earnedStoryItemIds);
-  if (stage === 5) assert.equal(fight.events.filter(({ type }) => type === 'story-item-used').length, 2);
+  if (stage === 5) {
+    assert.equal(fight.events.filter(({ type }) => type === 'story-item-used').length, 2);
+    store.setProgress(null);
+    const restored = await loadCampaignProgress();
+    assert.deepEqual([restored.chapterIndex, restored.stagesCleared], [2, 0]);
+  }
   fight = await startCampaignBattle();
 }
 assert.deepEqual(earned, ['ch1-shield-counter', 'ch1-enrage-counter']);
@@ -882,3 +889,59 @@ for (const [classId, skill] of Object.entries(starterSkills)) {
 }
 console.log('Chapter 3 balance with Worn Blade, Travel Cloak and rank-1 class skill. Actions / HP left / outcome.');
 console.table(swampBalance);
+
+for (const { index } of CAMPAIGN_CHAPTERS) {
+  const battle = await reset(0, index);
+  store.setBattle({
+    ...battle,
+    player: { ...battle.player, defense: 100, mp: CAMPAIGN_SKILL_MP_COST },
+    enemy: { ...battle.enemy, hp: 1000, maxHp: 1000 },
+  });
+  const damageByAttack = [];
+  for (let attack = 0; attack < 3; attack += 1) {
+    const result = await submitCampaignAction({ type: 'attack' });
+    assert.equal(result.accepted, true);
+    const hit = result.battle.events.findLast(({ type }) => type === 'player-hit');
+    assert.equal(hit?.skillId, null);
+    assert.equal(result.battle.player.mp, CAMPAIGN_SKILL_MP_COST);
+    damageByAttack.push(hit.damage);
+  }
+  assert.deepEqual(damageByAttack, Array(3).fill(damageByAttack[0]));
+  const skill = await submitCampaignAction({ type: 'skill', skillId: 'power_strike' });
+  assert.equal(skill.accepted, true);
+  assert.equal(skill.battle.events.findLast(({ type }) => type === 'player-hit')?.skillId, 'power_strike');
+  assert.equal(skill.battle.player.mp, 0);
+  assert.deepEqual(state.calls, []);
+}
+console.log('Three consecutive attacks stayed normal in each chapter. An explicit skill spent MP.');
+
+for (const stageIndex of [0, 4]) {
+  const battle = await reset(stageIndex, 1);
+  useSkillStore.getState().setSkills([]);
+  useSkillStore.getState().setEquippedActiveIds([]);
+  const result = await submitCampaignAction({ type: 'skill', skillId: 'power_strike' });
+  assert.equal(result.accepted, true);
+  assert.equal(result.battle.events.findLast(({ type }) => type === 'player-hit')?.skillId, 'power_strike');
+  assert.equal(result.battle.player.mp, battle.player.mp - CAMPAIGN_SKILL_MP_COST);
+  assert.deepEqual(useSkillStore.getState().equippedActiveIds, []);
+
+  const lowMpBattle = {
+    ...result.battle,
+    player: { ...result.battle.player, mp: CAMPAIGN_SKILL_MP_COST - 1 },
+  };
+  store.setBattle(lowMpBattle);
+  assert.deepEqual(await submitCampaignAction({ type: 'skill', skillId: 'power_strike' }),
+    { accepted: false, reason: 'not_enough_mp' });
+  assert.strictEqual(useCampaignStore.getState().battle, lowMpBattle);
+
+  useSkillStore.getState().setEquippedActiveIds(['shield_bash']);
+  assert.deepEqual(await submitCampaignAction({ type: 'skill', skillId: 'power_strike' }),
+    { accepted: false, reason: 'skill_equip_invalid' });
+  assert.deepEqual(state.calls, []);
+}
+
+await reset(0, 3);
+useSkillStore.getState().setEquippedActiveIds([]);
+assert.deepEqual(await submitCampaignAction({ type: 'skill' }),
+  { accepted: false, reason: 'skill_equip_invalid' });
+console.log('Power Strike is available on an empty Chapter 1 loadout and still requires 8 MP.');

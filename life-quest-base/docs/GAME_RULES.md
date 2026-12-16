@@ -181,9 +181,11 @@ Achievements open once, when the save first meets the mark. Lifetime gold earned
 
 ## Campaign story combat
 
-The Story tab is a separate loop from IRL Main Story quests. It has five chapters with 5, 10, 15, 15, and 15 stages. Stages clear in order. Clearing a chapter opens the next.
+The Story tab is a separate loop from IRL Main Story quests. It has five chapters with 5, 10, 15, 15, and 15 stages. Stages clear in order. A saved chapter clear opens the next chapter. Practice clears apply only to the current practice run.
 
-Each battle is turn-based. The player chooses Attack, Skill, or Run. Attack deals physical damage. Skill spends MP for a stronger class strike. Run may flee based on agility; a failed run lets the enemy strike. Effective attributes and equipped gear feed player combat stats. Victory grants a small amount of experience and gold, and may drop an unowned catalog item. Defeat subtracts a fixed gold cost (never below zero). Fleeing changes nothing in the save. Daily and weekly quests remain the main experience source.
+Each battle is turn-based. The player chooses Attack, Skill, or Run. Each Attack deals physical damage independently. The player selects Skill to spend MP on a stronger class strike. Run may flee based on agility; a failed run lets the enemy strike. Effective attributes and equipped gear feed player combat stats. Victory grants a small amount of experience and gold, and may drop an unowned catalog item. Defeat subtracts a fixed gold cost (never below zero). Fleeing changes nothing in the save. Daily and weekly quests remain the main experience source.
+
+An empty active-skill loadout provides Power Strike in Chapters 1 and 2 and during practice. Power Strike costs 8 MP each time the player selects it. Equipping an active skill makes the equipped loadout available in combat.
 
 ### Chapter 1 Boss
 

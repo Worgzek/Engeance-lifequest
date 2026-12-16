@@ -109,6 +109,17 @@ export function nextPlayableStage(progress: CampaignProgress): CampaignStage | n
   return findCampaignStage(cursor.chapterIndex, cursor.stagesCleared);
 }
 
+export function campaignActiveSkillIds(
+  chapterIndex: number,
+  equipped: readonly string[],
+  isPractice = false,
+): readonly string[] {
+  if (equipped.length === 0 && (isPractice || chapterIndex === 1 || chapterIndex === 2)) {
+    return ['power_strike'];
+  }
+  return equipped;
+}
+
 export function startCampaignBattle(
   progress: CampaignProgress,
   character: Character,

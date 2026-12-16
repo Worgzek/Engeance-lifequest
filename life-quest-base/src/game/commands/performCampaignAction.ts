@@ -11,6 +11,7 @@ import { findCampaignStage, getCampaignStageStoryItems, normalizeCampaignProgres
 import { DomainError } from '@/domain/errors';
 import {
   advanceCampaignProgress,
+  campaignActiveSkillIds,
   defaultCampaignProgress,
   nextPlayableStage,
   planCampaignRewards,
@@ -82,12 +83,10 @@ async function executeTurn(current: CampaignBattleState, request: CampaignAction
     throw new DomainError('battle_stale');
   }
   const skills = useSkillStore.getState().skills;
-  const equipped = useSkillStore.getState().equippedActiveIds;
-  const fallbackActive =
-    current.chapterIndex === 2 && equipped.length === 0 ? ['power_strike'] : equipped;
+  const activeSkillIds = campaignActiveSkillIds(current.chapterIndex, useSkillStore.getState().equippedActiveIds);
   const actionType = request?.type;
-  const skillId = actionType === 'skill' ? (request.skillId ?? fallbackActive[0] ?? null) : null;
-  if (actionType === 'skill' && (!skillId || !fallbackActive.includes(skillId))) {
+  const skillId = actionType === 'skill' ? (request.skillId ?? activeSkillIds[0] ?? null) : null;
+  if (actionType === 'skill' && (!skillId || !activeSkillIds.includes(skillId))) {
     throw new DomainError('skill_equip_invalid');
   }
   const skillLevel = skills.find((row) => row.skillId === skillId)?.level ?? 1;

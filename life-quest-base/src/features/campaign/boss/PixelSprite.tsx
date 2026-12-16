@@ -33,10 +33,14 @@ export function PixelSprite({
   style,
   onAnimationEnd,
 }: PixelSpriteProps) {
+  const [previousFrames, setPreviousFrames] = useState(frames);
   const [frameIndex, setFrameIndex] = useState(0);
+  if (frames !== previousFrames) {
+    setPreviousFrames(frames);
+    setFrameIndex(0);
+  }
 
   useEffect(() => {
-    setFrameIndex(0);
     if (paused || frames.length <= 1) {
       return undefined;
     }
@@ -65,13 +69,12 @@ export function PixelSprite({
     return undefined;
   }, [frameIndex, frames.length, fps, loop, onAnimationEnd]);
 
-  const activeFrame = frames[frameIndex] ?? frames[0];
-  if (!activeFrame) {
+  if (frames.length === 0) {
     return null;
   }
 
-  const width = Math.round(activeFrame.width * scale);
-  const height = Math.round(activeFrame.height * scale);
+  const width = Math.round(Math.max(...frames.map((frame) => frame.width)) * scale);
+  const height = Math.round(Math.max(...frames.map((frame) => frame.height)) * scale);
 
   return (
     <View

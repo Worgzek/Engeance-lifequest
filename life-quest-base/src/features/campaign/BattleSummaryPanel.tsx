@@ -56,6 +56,7 @@ interface BattleSummaryPanelProps {
   onPickupDemoStageItem: () => void;
   onNextDemoStage: () => void;
   onFightNextRealStage: () => void;
+  onContinueToChapterTwo?: () => void;
   onReplayCurrentDemoStage: () => void;
   onReplayChapter?: () => void;
   onReplaySourceStageForRelic: (sourceStageIndex: number) => void;
@@ -83,6 +84,7 @@ export function BattleSummaryPanel({
   onPickupDemoStageItem,
   onNextDemoStage,
   onFightNextRealStage,
+  onContinueToChapterTwo,
   onReplayCurrentDemoStage,
   onReplayChapter,
   onReplaySourceStageForRelic,
@@ -100,6 +102,9 @@ export function BattleSummaryPanel({
   const isChapterFinalStage = battle.stageIndex === chapterStageCount - 1;
   const confirmedVictory = !isDemo && outcome === 'victory' && summary?.settlement === 'confirmed' &&
     summary.outcome === 'victory' && summary.stageId === battle.stageId && summary.playerId === battle.playerId;
+  const continueToChapterTwo = isChapterOne && isChapterFinalStage && hasBoss && confirmedVictory
+    ? onContinueToChapterTwo
+    : undefined;
   const unlockedFragment = confirmedVictory && hasBoss
     ? CAMPAIGN_STORY_FRAGMENTS.find(({ chapterIndex }) => chapterIndex === battle.chapterIndex)
     : undefined;
@@ -645,7 +650,7 @@ export function BattleSummaryPanel({
           </AppText>
           {hasBoss && isChapterOne ? (
             <AppText variant="caption" color={colors.gold}>
-              {t('campaign.boss.summary.balanceProof')}
+              {t('campaign.boss.summary.chapterTwoUnlockHint')}
             </AppText>
           ) : null}
         </View>
@@ -760,6 +765,14 @@ export function BattleSummaryPanel({
           />
         ) : null}
 
+        {continueToChapterTwo ? (
+          <Button
+            label={inputLocked ? t('campaign.opening') : t('campaign.continueToChapterTwo')}
+            onPress={continueToChapterTwo}
+            disabled={inputLocked}
+          />
+        ) : null}
+
         {isDemo ? (
           <Button
             tone={hasNextDemoStage ? 'secondary' : 'primary'}
@@ -781,7 +794,7 @@ export function BattleSummaryPanel({
         ) : null}
 
         <Button
-          tone={!isDemo && hasBoss ? 'primary' : 'secondary'}
+          tone={!isDemo && hasBoss && !continueToChapterTwo ? 'primary' : 'secondary'}
           label={t('campaign.backToRoad')}
           onPress={onReturnToRoad}
           disabled={inputLocked}

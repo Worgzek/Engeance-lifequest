@@ -14,6 +14,7 @@ import { Button, Panel, ProgressBar } from '@/components/ui';
 import { AppText } from '@/components/ui/AppText';
 import { CHAPTER_ONE_BOSS_STAGE } from '@/domain/catalog/campaign';
 import { getCampaignBossPreparation } from '@/domain/services/bossCombatService';
+import { campaignActiveSkillIds } from '@/domain/services/combatService';
 import type { CampaignProgress } from '@/domain/types';
 import {
   BOSS_ANIMATIONS,
@@ -67,6 +68,7 @@ export function BossPreparationCard({
   const { isMobile } = useLayoutMode();
   const character = usePlayerStore((state) => state.character);
   const equippedActiveIds = useSkillStore((state) => state.equippedActiveIds);
+  const activeSkillIds = campaignActiveSkillIds(CHAPTER_ONE_BOSS_STAGE.chapterIndex, equippedActiveIds);
 
   const [previewPhase, setPreviewPhase] = useState<1 | 2>(1);
 
@@ -503,88 +505,92 @@ export function BossPreparationCard({
                 variant === 'gate');
 
             return (
-              <Pressable
+              <View
                 key={item.id}
-                accessibilityRole="button"
-                onPress={() => setPreviewPhase(targetPhase)}
                 style={[
                   styles.pedestalCard,
                   item.owned ? styles.pedestalOwned : styles.pedestalMissing,
                   isSelectedPhase ? styles.pedestalFocused : null,
                 ]}
               >
-                {/* Top Socket + Title */}
-                <View style={styles.pedestalHeader}>
-                  <View
-                    style={[
-                      styles.pedestalSocket,
-                      item.owned ? styles.socketOwned : styles.socketMissing,
-                    ]}
-                  >
-                    <Image
-                      source={
-                        meta.icon === 'pouch'
-                          ? BOSS_UI_ASSETS.lootPouch
-                          : BOSS_UI_ASSETS.counterScroll
-                      }
-                      resizeMode="contain"
-                      style={[
-                        styles.pedestalSprite,
-                        !item.owned ? styles.lockedSprite : null,
-                        WEB_PIXEL_STYLE,
-                      ]}
-                    />
-                  </View>
-
-                  <View style={styles.pedestalTitleCol}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setPreviewPhase(targetPhase)}
+                  style={styles.pedestalDetails}
+                >
+                  {/* Top Socket + Title */}
+                  <View style={styles.pedestalHeader}>
                     <View
                       style={[
-                        styles.ownershipPill,
-                        item.owned ? styles.ownershipOwned : styles.ownershipMissing,
+                        styles.pedestalSocket,
+                        item.owned ? styles.socketOwned : styles.socketMissing,
                       ]}
                     >
-                      <AppText
-                        variant="caption"
-                        color={item.owned ? colors.ink : colors.goldBright}
+                      <Image
+                        source={
+                          meta.icon === 'pouch'
+                            ? BOSS_UI_ASSETS.lootPouch
+                            : BOSS_UI_ASSETS.counterScroll
+                        }
+                        resizeMode="contain"
+                        style={[
+                          styles.pedestalSprite,
+                          !item.owned ? styles.lockedSprite : null,
+                          WEB_PIXEL_STYLE,
+                        ]}
+                      />
+                    </View>
+
+                    <View style={styles.pedestalTitleCol}>
+                      <View
+                        style={[
+                          styles.ownershipPill,
+                          item.owned ? styles.ownershipOwned : styles.ownershipMissing,
+                        ]}
                       >
-                        {item.owned
-                          ? t('campaign.boss.prep.ownedBadge')
-                          : t('campaign.boss.prep.missingBadge', {
-                              stage: String(sourceStageNum),
-                            })}
+                        <AppText
+                          variant="caption"
+                          color={item.owned ? colors.ink : colors.goldBright}
+                        >
+                          {item.owned
+                            ? t('campaign.boss.prep.ownedBadge')
+                            : t('campaign.boss.prep.missingBadge', {
+                                stage: String(sourceStageNum),
+                              })}
+                        </AppText>
+                      </View>
+                      <AppText
+                        variant="heading"
+                        color={item.owned ? colors.ivory : colors.parchmentDim}
+                      >
+                        {meta.name}
                       </AppText>
                     </View>
+                  </View>
+
+                  {/* Direct Boss Weakness Link Strip */}
+                  <View
+                    style={[
+                      styles.counterLinkBox,
+                      targetPhase === 2 ? styles.counterLinkP2 : styles.counterLinkP1,
+                    ]}
+                  >
                     <AppText
-                      variant="heading"
-                      color={item.owned ? colors.ivory : colors.parchmentDim}
+                      variant="label"
+                      color={targetPhase === 2 ? '#FFB4A8' : colors.goldBright}
                     >
-                      {meta.name}
+                      🎯 {t('campaign.boss.prep.counterLinkLabel')} · {meta.weaknessTag}
+                    </AppText>
+                    <AppText variant="caption" color={colors.ivory}>
+                      {meta.description}
                     </AppText>
                   </View>
-                </View>
 
-                {/* Direct Boss Weakness Link Strip */}
-                <View
-                  style={[
-                    styles.counterLinkBox,
-                    targetPhase === 2 ? styles.counterLinkP2 : styles.counterLinkP1,
-                  ]}
-                >
-                  <AppText
-                    variant="label"
-                    color={targetPhase === 2 ? '#FFB4A8' : colors.goldBright}
-                  >
-                    🎯 {t('campaign.boss.prep.counterLinkLabel')} · {meta.weaknessTag}
+                  {/* Story Lore */}
+                  <AppText variant="caption" color={colors.parchmentDim} style={styles.loreQuote}>
+                    “{meta.lore}”
                   </AppText>
-                  <AppText variant="caption" color={colors.ivory}>
-                    {meta.description}
-                  </AppText>
-                </View>
-
-                {/* Story Lore */}
-                <AppText variant="caption" color={colors.parchmentDim} style={styles.loreQuote}>
-                  “{meta.lore}”
-                </AppText>
+                </Pressable>
 
                 {!item.owned && canPlaySourceNow ? (
                   <Button
@@ -602,7 +608,7 @@ export function BossPreparationCard({
                     disabled={busy}
                   />
                 ) : null}
-              </Pressable>
+              </View>
             );
           })}
         </View>
@@ -648,21 +654,15 @@ export function BossPreparationCard({
           <AppText variant="label" color={colors.gold}>
             {t('campaign.boss.prep.loadoutHeader')}
           </AppText>
-          {equippedActiveIds.length > 0 ? (
-            <View style={styles.skillChipWrap}>
-              {equippedActiveIds.map((skillId) => (
-                <View key={skillId} style={styles.skillBadge}>
-                  <AppText variant="caption" color={colors.goldBright}>
-                    ⚡ {t(`skills.${skillId}.name`, { defaultValue: skillId })}
-                  </AppText>
-                </View>
-              ))}
-            </View>
-          ) : (
-            <AppText variant="caption" color={colors.goldBright}>
-              {t('campaign.boss.prep.loadoutNoSkillWarn')}
-            </AppText>
-          )}
+          <View style={styles.skillChipWrap}>
+            {activeSkillIds.map((skillId) => (
+              <View key={skillId} style={styles.skillBadge}>
+                <AppText variant="caption" color={colors.goldBright}>
+                  ⚡ {t(`skills.${skillId}.name`, { defaultValue: skillId })}
+                </AppText>
+              </View>
+            ))}
+          </View>
         </View>
         {equippedActiveIds.length === 0 ? (
           <Button
@@ -1036,6 +1036,9 @@ const styles = StyleSheet.create({
   },
   pedestalFocused: {
     borderColor: colors.goldBright,
+  },
+  pedestalDetails: {
+    gap: spacing.sm,
   },
   pedestalHeader: {
     flexDirection: 'row',

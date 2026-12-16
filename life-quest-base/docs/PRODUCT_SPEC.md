@@ -28,6 +28,10 @@ The app has six main destinations. Settings opens separately.
 - Achievements and the moment each one opened
 - Confirmed campaign progress, which determines story-item ownership and the unlocked painting fragments for Chapters 1–3
 
+In Chapter 1, both Fight Next Stage and Continue Chapter 1 open the next saved encounter. After a confirmed boss victory, the results screen offers Continue to Chapter 2. Replay Chapter 1 opens a practice run after the chapter is cleared.
+
+In Chapters 1 and 2, a character with an empty active-skill loadout can use Power Strike directly from the battle controls.
+
 Categories are Health, Fitness, Learning, Work, Mindfulness, Social, Creative, Exploration, and Home. Difficulties are Trivial, Easy, Normal, Hard, Epic, and Legendary. Classes offered in onboarding are Warrior, Mage, Assassin, and Ranger. Attributes are Strength, Vitality, Intelligence, Agility, and Wisdom. A class does not restrict quests.
 
 The numbers and the effects of those choices are defined in [GAME_RULES.md](./GAME_RULES.md).

@@ -213,19 +213,7 @@ export function CampaignScreen() {
                       ? ` · ${t('campaign.locked')}`
                       : ''}
               </AppText>
-              {chapter.index === 1 ? (
-                <View style={{ marginTop: spacing.xs }}>
-                  <Button
-                    tone="secondary"
-                    label={t('campaign.replayChapterBtn', {
-                      chapter: '1',
-                      count: String(chapter.stageCount),
-                    })}
-                    onPress={() => router.push('/campaign/battle?replayStage=0&chapter=1')}
-                  />
-                </View>
-              ) : null}
-              {chapter.index === 2 || chapter.index === 3 ? (
+              {chapter.index <= 3 ? (
                 <View style={{ marginTop: spacing.xs }}>
                   {locked ? (
                     <AppText variant="caption" color={colors.faint}>
@@ -260,6 +248,7 @@ export function CampaignScreen() {
                           router.push(`/campaign/battle?replayStage=0&chapter=${chapter.index}`);
                         }
                       }}
+                      disabled={active && !done && busy}
                     />
                   )}
                 </View>

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Image, Platform, StyleSheet, View, type ImageStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Animated, {
+  cancelAnimation,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
@@ -34,6 +35,7 @@ import {
   CH2_UI_ASSETS,
 } from '@/features/campaign/boss/chapter2Assets';
 import { getChapter2EnemyKind } from '@/features/campaign/boss/chapter2Config';
+import { BATTLE_ANIMATION } from '@/features/campaign/boss/battleAnimationTiming';
 import type { BossPhase, DroppedLootView } from '@/features/campaign/boss/bossStateAdapter';
 import { PixelSprite } from '@/features/campaign/boss/PixelSprite';
 import { useLayoutMode } from '@/layout/useLayoutMode';
@@ -223,7 +225,7 @@ export function BossArena({
   shakeKey,
   flashKey,
   playerLungeKey,
-  playerStrikeHoldMs = 420,
+  playerStrikeHoldMs = BATTLE_ANIMATION.normalStrikeMs,
   enemyAdvancing,
   activeCultistIndex = null,
   dyingCultistIndices = [],
@@ -253,6 +255,11 @@ export function BossArena({
   const floatY = useSharedValue(0);
   const floatOpacity = useSharedValue(0);
   const bossFadeOpacity = useSharedValue(1);
+
+  useEffect(() => () => {
+    cancelAnimation(playerLungeX);
+    cancelAnimation(enemyAdvanceX);
+  }, [playerLungeX, enemyAdvanceX]);
 
   useEffect(() => {
     if (bossDefeated) {
@@ -309,17 +316,19 @@ export function BossArena({
 
   useEffect(() => {
     if (playerLungeKey === 0) {
+      playerLungeX.value = 0;
       return;
     }
     const heroBox = heroBoxRef.current;
     const enemyBox = enemyBoxRef.current;
     const gap = enemyBox.x - (heroBox.x + heroBox.width);
     const dashDistance = Math.max(40, Math.round(gap + (isMobile ? 24 : 38)));
-    const holdMs = Math.max(360, strikeHoldMsRef.current);
     playerLungeX.value = withSequence(
-      withTiming(dashDistance, { duration: 260, reduceMotion: ReduceMotion.Never }),
-      withTiming(dashDistance, { duration: holdMs, reduceMotion: ReduceMotion.Never }),
-      withTiming(0, { duration: 240, reduceMotion: ReduceMotion.Never }),
+      withTiming(dashDistance, { duration: BATTLE_ANIMATION.playerApproachMs, reduceMotion: ReduceMotion.Never }),
+      withDelay(strikeHoldMsRef.current, withTiming(0, {
+        duration: BATTLE_ANIMATION.playerReturnMs,
+        reduceMotion: ReduceMotion.Never,
+      }), ReduceMotion.Never),
     );
   }, [playerLungeKey, playerLungeX, isMobile]);
 
@@ -354,12 +363,12 @@ export function BossArena({
         Math.round(gap + (isMobile ? 24 : 38) + extraIndexOffset),
       );
       enemyAdvanceX.value = withTiming(-dashDistance, {
-        duration: 260,
+        duration: BATTLE_ANIMATION.enemyApproachMs,
         reduceMotion: ReduceMotion.Never,
       });
     } else {
       enemyAdvanceX.value = withTiming(0, {
-        duration: 260,
+        duration: BATTLE_ANIMATION.enemyReturnMs,
         reduceMotion: ReduceMotion.Never,
       });
     }
@@ -538,7 +547,9 @@ export function BossArena({
                 ? 13
                 : heroAnim === 'walk'
                   ? 14
-                  : 6
+                  : heroAnim === 'hurt' || heroAnim === 'death'
+                    ? 12
+                    : 6
             }
             loop={isLoopingHeroAnim}
             paused={isEnemyActing && heroAnim === 'idle'}
